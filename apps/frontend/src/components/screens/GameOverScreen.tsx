@@ -12,7 +12,6 @@ export function GameOverScreen() {
   const online = useStore((state) => state.connection === 'online');
   const { setGameState, startRun } = useStore.getState();
 
-  // The scene fills this in on the next frame.
   if (!run) return null;
   const stats: [string, string | number][] = [
     ['Final Score', run.score],
@@ -35,10 +34,14 @@ export function GameOverScreen() {
           </div>
         ))}
       </div>
-      <p className="credits-earned">Credits Earned: +{run.coins} <Coins size={14} className="inline-icon" /></p>
+      {run.practice ? (
+        <p className="notice">Practice run: there was no contact with the server for a while, so this one gives no credits.</p>
+      ) : (
+        <p className="credits-earned">Credits Earned: +{run.coins} <Coins size={14} className="inline-icon" /></p>
+      )}
       {run.unlocked.length > 0 && <p className="unlock-callout"><Medal size={18} /> {run.unlocked.join(', ')} unlocked</p>}
       {run.bonuses.length > 0 && <p className="unlock-callout"><Medal size={18} /> Mission complete. {run.bonuses.join(', ')}</p>}
-      {!online && runQueue.all().length > 0 && (
+      {!online && !run.practice && runQueue.all().length > 0 && (
         <p className="notice">Saved on this device. It will be sent when the server is reachable.</p>
       )}
       {walletConnected && canWithdraw && (

@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
+import { RULES_VERSION } from 'shared';
 import type { PendingRun } from '../src/lib/runQueue';
 import { installBrowser, loadApp } from './setup';
 
@@ -7,16 +8,21 @@ vi.mock('socket.io-client', () => ({ io: () => ({ on: () => undefined }) }));
 type Reply = { status: number; body: unknown } | 'no answer';
 type Handler = (path: string, body: Record<string, unknown>) => Reply;
 
-const pilot = (coins = 0) => ({ id: 'user-1', username: 'Ace', coins, xp: 0, highScore: 0, ship: { shieldLevel: 1, fuelLevel: 1 } });
+const pilot = (coins = 0) => ({ id: 'user-1', publicId: 'public-1', username: 'Ace', coins, xp: 0, highScore: 0, ship: { shieldLevel: 1, fuelLevel: 1 } });
 const ok = (user: unknown): Reply => ({ status: 200, body: { success: true, user } });
 
 let sent: PendingRun[];
+let keys: Set<string | null>;
+
+const TICKETS = [1, 2, 3].map((seed) => ({ id: `ticket-${seed}`, seed, speedScale: 1, spawnScale: 1 }));
 
 /** Answers like the server. `sync` decides what happens to a finished run. */
 function serve(sync: Handler, auth: Handler = () => ok(pilot())) {
   sent = [];
+  keys = new Set();
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname;
+    if (init) keys.add(new Headers(init.headers).get('authorization'));
     const body = init?.body ? JSON.parse(String(init.body)) : {};
     let reply: Reply = { status: 200, body: { success: true, config: {}, feed: [] } };
     if (path === '/api/auth') reply = auth(path, body);
@@ -29,11 +35,7 @@ function serve(sync: Handler, auth: Handler = () => ok(pilot())) {
   });
 }
 
-function play(app: Awaited<ReturnType<typeof loadApp>>, distance: number) {
-  app.useStore.getState().startRun();
-  app.useStore.getState().collect(10, 1);
-  app.useStore.getState().finishRun(distance, 10);
-}
+const play = (app: Awaited<ReturnType<typeof loadApp>>, distance: number) => app.play({ distance, coins: 10, cargoCollected: 1, timeSurvived: 10 });
 
 beforeEach(() => {
   installBrowser();
@@ -96,4 +98,48 @@ test('an action explains why it failed and changes nothing', async () => {
   vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ success: false, message: 'Not enough credits' }), { status: 400 }));
   expect(await app.session.upgradeShip('shield')).toBe('Not enough credits');
   expect(app.useStore.getState()).toMatchObject({ shieldLevel: 1, user: { coins: 1000 } });
+});
+
+test('every request carries the same key, which is stored before it is sent', async () => {
+  const items = installBrowser();
+  serve(() => ok(pilot(10)), () => 'no answer');
+  const app = await loadApp();
+  await app.session.connect();
+  const key = items.get('scr:key');
+  serve(() => ok(pilot(10)));
+  const reloaded = await loadApp();
+  play(reloaded, 100);
+  await reloaded.session.connect();
+  expect([...keys]).toEqual([`Bearer ${key}`]);
+});
+
+test('tickets are used once, belong to one pilot, and run out offline', async () => {
+  const withTickets = (rules: number): Reply => ({ status: 200, body: { success: true, user: pilot(), rules, tickets: TICKETS } });
+  serve(() => ok(pilot()), () => withTickets(RULES_VERSION));
+  const app = await loadApp();
+  // Nobody has ever signed in here, so the server will take a run without a ticket.
+  expect(app.tickets.take(undefined).counts).toBe(true);
+  await app.session.connect();
+  expect(app.tickets.take('another-pilot').counts).toBe(false);
+  expect(TICKETS.map(() => app.tickets.take('public-1').id)).toEqual(['ticket-1', 'ticket-2', 'ticket-3']);
+  expect(app.tickets.take('public-1').counts).toBe(false);
+
+  serve(() => ok(pilot()), () => withTickets(RULES_VERSION + 1));
+  const old = await loadApp();
+  await old.session.connect();
+  expect(old.useStore.getState().connection).toBe('outdated');
+  expect(old.tickets.take('public-1').counts).toBe(false);
+});
+
+test('a page that is too old asks for a reload and stops trying', async () => {
+  let asked = 0;
+  serve(() => ok(pilot()), () => {
+    asked += 1;
+    return { status: 426, body: { success: false, message: 'Reload the page.' } };
+  });
+  const app = await loadApp();
+  await app.session.connect();
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(app.useStore.getState().connection).toBe('outdated');
+  expect(asked).toBe(1);
 });

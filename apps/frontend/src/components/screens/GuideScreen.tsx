@@ -1,4 +1,5 @@
-import { POWER_UPS } from '../../game/powerUps';
+import { POWER_UP_SECONDS } from 'shared';
+import { spriteUrl } from '../../game/sprites';
 import { Panel } from './Panel';
 
 const ENTRIES: { image: string; name: string; text: string }[] = [
@@ -9,10 +10,10 @@ const ENTRIES: { image: string; name: string; text: string }[] = [
   { image: 'asteroid', name: 'ASTEROID', text: 'Dodge it. A hit costs 25 hull.' },
   { image: 'mine', name: 'PROXIMITY MINE', text: 'Glows when you are close. A hit costs 50 fuel.' },
   { image: 'debris', name: 'SPACE DEBRIS', text: 'Fast and light. A hit costs 12 fuel and knocks you off course.' },
-  { image: 'power-shield', name: 'SHIELD GENERATOR', text: `No damage from any hit for ${POWER_UPS.Shield.seconds} seconds.` },
-  { image: 'power-magnet', name: 'GRAVITY MAGNET', text: `Pulls nearby cargo, fuel, and power-ups to your ship for ${POWER_UPS.Magnet.seconds} seconds.` },
-  { image: 'power-double', name: 'DATA MULTIPLIER (2X)', text: `Doubles the credits from cargo for ${POWER_UPS['Double Score'].seconds} seconds.` },
-  { image: 'power-slow', name: 'TEMPORAL SHIFT (SLOW-MO)', text: `Slows everything around you for ${POWER_UPS['Slow Motion'].seconds} seconds.` },
+  { image: 'power-shield', name: 'SHIELD GENERATOR', text: `No damage from any hit for ${POWER_UP_SECONDS.Shield} seconds.` },
+  { image: 'power-magnet', name: 'GRAVITY MAGNET', text: `Pulls nearby cargo, fuel, and power-ups to your ship for ${POWER_UP_SECONDS.Magnet} seconds.` },
+  { image: 'power-double', name: 'DATA MULTIPLIER (2X)', text: `Doubles the credits from cargo for ${POWER_UP_SECONDS['Double Score']} seconds.` },
+  { image: 'power-slow', name: 'TEMPORAL SHIFT (SLOW-MO)', text: `Slows everything around you for ${POWER_UP_SECONDS['Slow Motion']} seconds.` },
 ];
 
 export function GuideScreen() {
@@ -20,7 +21,7 @@ export function GuideScreen() {
     <Panel title="PILOT MANUAL" exit="Exit Manual">
       {ENTRIES.map(({ image, name, text }) => (
         <div className="manual-entry" key={image}>
-          <img src={`${import.meta.env.BASE_URL}assets/${image}.webp`} alt="" width={64} height={64} className="manual-sprite" />
+          <img src={spriteUrl(image)} alt="" width={64} height={64} className="manual-sprite" />
           <div className="manual-text"><strong>{name}:</strong> {text}</div>
         </div>
       ))}

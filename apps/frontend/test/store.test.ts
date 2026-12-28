@@ -16,71 +16,75 @@ describe('a run', () => {
   });
 
   test('is scored, queued and added to the pilot exactly once', async () => {
-    const { useStore, runQueue } = await loadApp();
-    const { startRun, collect, finishRun } = useStore.getState();
-    startRun();
-    collect(30, 3);
-    finishRun(100, 20);
+    const { useStore, runQueue, play } = await loadApp();
+    play({ distance: 100, coins: 30, cargoCollected: 3, timeSurvived: 20 });
     const score = 100 + 30 * 10 + 3 * 25 + 20;
-    const { lastRun, user } = useStore.getState();
-    expect(lastRun).toMatchObject({ score, bestScore: score, coins: 30, cargoCollected: 3, unlocked: ['First Haul'] });
+    const { lastRun, user, gameState, failureReason } = useStore.getState();
+    expect([gameState, failureReason]).toEqual(['GAME_OVER', 'REASON: HULL COMPROMISED']);
+    expect(lastRun).toMatchObject({ score, bestScore: score, coins: 30, cargoCollected: 3, unlocked: ['First Haul'], practice: false });
     expect(user).toMatchObject({ coins: 30, xp: Math.floor(score / 10), highScore: score });
     expect(runQueue.all()).toHaveLength(1);
-    expect(runQueue.all()[0]).toMatchObject({ distance: 100, timeSurvived: 20, score });
+    expect(runQueue.all()[0]).toMatchObject({ distance: 100, timeSurvived: 20, score, ticks: 600, steering: '' });
   });
 
   test('pays a mission bonus only the first time, also after a reload', async () => {
     const bonus = MISSIONS.find((mission) => mission.id === 'mission-cargo')!.bonusCoins;
     const first = await loadApp();
-    first.useStore.getState().startRun();
-    first.useStore.getState().collect(0, 12);
-    first.useStore.getState().finishRun(10, 10);
+    first.play({ cargoCollected: 12 });
     expect(first.useStore.getState().user.coins).toBe(bonus);
 
     const second = await loadApp();
-    second.useStore.getState().startRun();
-    second.useStore.getState().collect(0, 12);
-    second.useStore.getState().finishRun(10, 10);
+    second.play({ cargoCollected: 12 });
     expect(second.useStore.getState().user.coins).toBe(bonus);
     expect(second.useStore.getState().lastRun?.bonuses).toEqual([]);
   });
 
-  test('ignores damage and fuel loss once it is over', async () => {
-    const { useStore } = await loadApp();
-    const { startRun, damageShip, drainFuel } = useStore.getState();
-    startRun();
-    damageShip(100, 'first');
-    drainFuel(500, 'second');
-    expect(useStore.getState()).toMatchObject({ gameState: 'GAME_OVER', failureReason: 'first', fuel: 100 });
+  test('that does not count gives nothing and keeps the missions open', async () => {
+    const { useStore, runQueue, play } = await loadApp();
+    play({ distance: 900, coins: 200, cargoCollected: 12 }, false);
+    const { user, lastRun, missions } = useStore.getState();
+    expect(user).toMatchObject({ coins: 0, xp: 0, highScore: 0 });
+    expect(lastRun).toMatchObject({ practice: true, bonuses: [] });
+    expect(missions.every((mission) => !mission.completed)).toBe(true);
+    expect(runQueue.all()).toEqual([]);
   });
 
   test('does not re-render the HUD when nothing visible changed', async () => {
     const { useStore } = await loadApp();
-    const { setProgress, setActivePowerUp } = useStore.getState();
-    setProgress(5, 1);
-    setActivePowerUp({ type: 'Shield', secondsLeft: 3 });
+    const status = { distance: 5, timeSurvived: 1, coinsCollected: 0, cargoCollected: 0, health: 100, fuel: 98 };
+    const { showStatus } = useStore.getState();
+    showStatus({ ...status, activePowerUp: { type: 'Shield', secondsLeft: 3 } });
     const listener = vi.fn();
     useStore.subscribe(listener);
-    setProgress(5, 1);
-    setActivePowerUp({ type: 'Shield', secondsLeft: 3 });
+    showStatus({ ...status, activePowerUp: { type: 'Shield', secondsLeft: 3 } });
     expect(listener).not.toHaveBeenCalled();
-    setProgress(6, 1);
+    showStatus({ ...status, distance: 6, activePowerUp: { type: 'Shield', secondsLeft: 2 } });
     expect(listener).toHaveBeenCalledOnce();
+    expect(useStore.getState()).toMatchObject({ distance: 6, activePowerUp: { secondsLeft: 2 } });
   });
 });
-
 test('damaged or blocked storage falls back to a new pilot', async () => {
   items.set('scr:profile', '{broken');
   items.set('scr:pendingRuns', '"text"');
-  const { useStore, runQueue } = await loadApp();
+  items.set('scr:tickets', '{"pilot":"p","rules":1}');
+  const { useStore, runQueue, tickets } = await loadApp();
   expect(useStore.getState().user.coins).toBe(0);
+  expect(runQueue.all()).toEqual([]);
+  expect(tickets.missing('p')).toBe(10);
+  items.set('scr:pendingRuns', '[{"runId":"old","distance":5}]'); // from a version without steering logs
   expect(runQueue.all()).toEqual([]);
 
   vi.stubGlobal('localStorage', new Proxy({}, { get: () => () => { throw new Error('blocked'); } }));
   const blocked = await loadApp();
-  blocked.useStore.getState().startRun();
-  blocked.useStore.getState().finishRun(10, 5);
+  blocked.play({ distance: 10 });
   expect(blocked.useStore.getState().gameState).toBe('GAME_OVER');
+  // Tickets and the key live in memory then, for as long as the page is open.
+  blocked.tickets.add('p', [{ id: 'a', seed: 1, speedScale: 1, spawnScale: 1 }]);
+  expect(blocked.tickets.take('p')).toMatchObject({ id: 'a', counts: true });
+  expect(blocked.tickets.missing('p')).toBe(10);
+  const { pilotKey } = await import('../src/lib/pilotKey');
+  expect(pilotKey()).toBe(pilotKey());
+  expect(pilotKey()).toMatch(/^[A-Za-z0-9_-]{43}$/);
 });
 
 test('pilot rank grows with XP', () => {

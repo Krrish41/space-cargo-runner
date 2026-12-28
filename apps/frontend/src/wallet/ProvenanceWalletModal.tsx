@@ -23,6 +23,12 @@ const WALLETS = {
 };
 const walletOf = (connector: Connector | null) => (connector?.name.toLowerCase().includes('rainbow') ? WALLETS.rainbow : WALLETS.metamask);
 
+/** Linking a wallet that already has a pilot leaves these behind, so the player is asked first. */
+function hasGuestProgress(): boolean {
+  const { user, shieldLevel, fuelLevel } = useStore.getState();
+  return !user.walletAddress && (user.coins > 0 || user.xp > 0 || shieldLevel > 1 || fuelLevel > 1);
+}
+
 function describeError(error: unknown): string {
   const { name, message = '', shortMessage } = (error ?? {}) as { name?: string; message?: string; shortMessage?: string };
   const text = message.toLowerCase();
@@ -43,7 +49,7 @@ export default function ProvenanceWalletModal({ isOpen, onClose }: { isOpen: boo
 
   // Inside a wallet app's browser there is only one wallet to pick, so connect once by itself.
   useEffect(() => {
-    if (triedAutoConnect.current || isConnected || !isMobile || !injected()) return;
+    if (triedAutoConnect.current || isConnected || !isMobile || !injected() || hasGuestProgress()) return;
     const connector = connectors.find((item) => item.id === 'injected');
     if (!connector) return;
     triedAutoConnect.current = true;
@@ -70,7 +76,9 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
     return () => clearTimeout(timer);
   }, [stage]);
 
-  const proceed = async (connector: Connector) => {
+  const proceed = async (picked: Connector) => {
+    // A wallet app's browser has exactly one wallet, whichever button was used.
+    const connector = (isMobile && connectors.find((item) => item.id === 'injected')) || picked;
     setSlow(false);
     setStage('connecting');
     try {
@@ -88,19 +96,15 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
   const choose = (connector: Connector) => {
     setSelected(connector);
     const provider = injected();
-    if (isMobile) {
-      if (provider) void proceed(connectors.find((item) => item.id === 'injected') ?? connector);
-      else setStage(isSocialApp ? 'openInBrowser' : 'openInWallet');
+    if (isMobile && !provider) {
+      setStage(isSocialApp ? 'openInBrowser' : 'openInWallet');
       return;
     }
-
-    if ((connector.id === 'metaMask' && !provider?.isMetaMask) || (connector.id === 'rainbow' && !provider?.isRainbow)) {
+    if (!isMobile && ((connector.id === 'metaMask' && !provider?.isMetaMask) || (connector.id === 'rainbow' && !provider?.isRainbow))) {
       setStage('install');
       return;
     }
-    const { user, shieldLevel, fuelLevel } = useStore.getState();
-    const hasGuestProgress = !user.walletAddress && (user.coins > 0 || user.xp > 0 || shieldLevel > 1 || fuelLevel > 1);
-    if (hasGuestProgress) setStage('warning');
+    if (hasGuestProgress()) setStage('warning');
     else void proceed(connector);
   };
 

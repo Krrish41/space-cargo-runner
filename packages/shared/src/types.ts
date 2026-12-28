@@ -1,4 +1,4 @@
-/** The pilot as their own browser sees them. `id` is a secret; other players only see `publicId`. */
+/** The pilot as their own browser sees them. Other players only see `publicId`. */
 export interface PilotProfile {
   id: string;
   publicId?: string;
@@ -47,6 +47,12 @@ export interface GameConfig {
   updatedAt?: string;
 }
 
+/** Settings that only the admin panel sees: credits paid out per day without a review. */
+export interface AdminConfig extends GameConfig {
+  instantPayoutPilot: number;
+  instantPayoutTotal: number;
+}
+
 export const DEFAULT_GAME_CONFIG: GameConfig = {
   shieldUpgradeBaseCost: 150,
   fuelUpgradeBaseCost: 125,
@@ -71,6 +77,8 @@ export interface AdminUserRow {
   highScore: number;
   role: UserRole;
   banned: boolean;
+  /** Every withdrawal of this pilot waits for the admin. */
+  reviewClaims: boolean;
   createdAt: string;
   sessionCount?: number;
 }
@@ -98,6 +106,8 @@ export interface AdminClaimRow {
   nonce: number;
   status: ClaimStatus;
   claimed: boolean;
+  signed: boolean;
+  note: string;
   createdAt: string;
 }
 

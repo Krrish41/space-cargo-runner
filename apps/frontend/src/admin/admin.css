@@ -161,6 +161,8 @@
 .tag.danger { background: rgba(255, 51, 102, 0.14); color: #ff6b8a; }
 .tag.warn { background: rgba(255, 209, 102, 0.14); color: #ffd166; }
 .tag.admin { background: rgba(255, 0, 255, 0.14); color: #ff6bff; }
+.admin-modal .admin-check { flex-direction: row; }
+.admin-claim-note { margin-top: 5px; max-width: 200px; color: var(--a-muted); font-size: 0.7rem; line-height: 1.35; }
 
 /* ---- Config ---- */
 .admin-config { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }

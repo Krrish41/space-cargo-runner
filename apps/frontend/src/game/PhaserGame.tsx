@@ -14,8 +14,9 @@ export default function PhaserGame() {
       parent: container.current ?? undefined,
       backgroundColor: '#0a0a2a',
       banner: false,
+      // Plain image elements, so the pictures from preloadSprites() are used instead of loaded again.
+      loader: { imageLoadType: 'HTMLImageElement' },
       scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
-      physics: { default: 'arcade' },
       scene: [Preloader, MainScene],
     });
     // Only in the build used by the browser tests (see docs/testing.md).

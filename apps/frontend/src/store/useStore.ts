@@ -1,19 +1,34 @@
 import { create } from 'zustand';
 import { computeScore, computeXp, DEFAULT_GAME_CONFIG, MISSIONS, missionProgress } from 'shared';
-import type { FeedItem, GameConfig, LeaderboardEntry, LeaderboardPeriod, MissionId, PilotProfile, RunTotals } from 'shared';
-import { newRunId, runQueue } from '../lib/runQueue';
+import type { FeedItem, GameConfig, LeaderboardEntry, LeaderboardPeriod, MissionId, PilotProfile, PowerUpKind, RunTotals } from 'shared';
+import { runQueue } from '../lib/runQueue';
+import type { FlightRecord } from '../lib/runQueue';
 import { storage } from '../lib/storage';
 
 export type GameScreen =
   | 'MENU' | 'PLAYING' | 'PAUSED' | 'GAME_OVER' | 'SHOP' | 'LEADERBOARD'
   | 'HOW_TO_PLAY' | 'ACHIEVEMENTS' | 'HANGAR' | 'WITHDRAW';
 
-export type PowerUpKind = 'Shield' | 'Magnet' | 'Double Score' | 'Slow Motion';
+/** What the player sees about the server. `outdated` means that this page is older than the server. */
+export type Connection = 'connecting' | 'online' | 'offline' | 'outdated';
 
-/** What the player sees about the server: still waking up, reachable, or not reachable. */
-export type Connection = 'connecting' | 'online' | 'offline';
+/** A run as the game scene hands it over when it ends. */
+export interface FinishedRun {
+  totals: RunTotals;
+  failure: string;
+  record: FlightRecord;
+  /** False for a practice run, which gives no credits and is not sent to the server. */
+  counts: boolean;
+}
+
+/** The numbers of the run in progress that the HUD shows. */
+export type RunStatus = Pick<
+  GameState,
+  'distance' | 'timeSurvived' | 'coinsCollected' | 'cargoCollected' | 'health' | 'fuel' | 'activePowerUp'
+>;
 
 export interface RunSummary extends RunTotals {
+  practice: boolean;
   score: number;
   bestScore: number;
   unlocked: string[];
@@ -73,6 +88,8 @@ const SKINS: { id: string; name: string; color: string; unlock: string; reached:
 export interface GameState {
   user: PilotProfile;
   connection: Connection;
+  /** The pilot of this browser belongs to a wallet, which has to be connected to get it back. */
+  walletNeeded: boolean;
   gameConfig: GameConfig;
   liveFeed: FeedItem[];
   topRunners: LeaderboardEntry[] | null;
@@ -104,15 +121,12 @@ export interface GameState {
   setGameState: (state: GameScreen) => void;
   startRun: () => void;
   togglePause: () => void;
-  setProgress: (distance: number, timeSurvived: number) => void;
-  setActivePowerUp: (powerUp: GameState['activePowerUp']) => void;
-  collect: (coins: number, cargo: number) => void;
-  damageShip: (amount: number, reason: string) => void;
-  drainFuel: (amount: number, reason?: string) => void;
-  replenishFuel: (amount: number) => void;
-  finishRun: (distance: number, timeSurvived: number) => void;
+  showStatus: (status: RunStatus) => void;
+  finishRun: (run: FinishedRun) => void;
 
   applyProfile: (user: PilotProfile, levels?: { shieldLevel: number; fuelLevel: number }) => void;
+  /** The balance on the server. Runs that are not sent yet come on top. */
+  setCredits: (onServer: number) => void;
   pushToLiveFeed: (item: FeedItem) => void;
   toggleSound: () => void;
   toggleMusic: () => void;
@@ -122,6 +136,7 @@ export interface GameState {
 export const useStore = create<GameState>((set, get) => ({
   user: cached?.user ?? NEW_PILOT,
   connection: 'connecting',
+  walletNeeded: storage.get('scr:walletNeeded') === 'true',
   gameConfig: { ...DEFAULT_GAME_CONFIG },
   liveFeed: [],
   topRunners: null,
@@ -180,47 +195,18 @@ export const useStore = create<GameState>((set, get) => ({
     else if (gameState === 'PAUSED') set({ gameState: 'PLAYING' });
   },
 
-  setProgress: (distance, timeSurvived) => {
+  // One write for everything, and none at all when the HUD would look the same.
+  showStatus: (status) => {
     const state = get();
-    if (state.distance !== distance || state.timeSurvived !== timeSurvived) set({ distance, timeSurvived });
+    const { activePowerUp: now } = state;
+    const next = status.activePowerUp;
+    const samePowerUp = now?.type === next?.type && now?.secondsLeft === next?.secondsLeft;
+    const change = samePowerUp ? { ...status, activePowerUp: now } : status;
+    if (Object.entries(change).some(([key, value]) => state[key as keyof RunStatus] !== value)) set(change);
   },
 
-  // Called every frame, so it only writes when the text on screen would change.
-  setActivePowerUp: (powerUp) => {
-    const current = get().activePowerUp;
-    if (current?.type === powerUp?.type && current?.secondsLeft === powerUp?.secondsLeft) return;
-    set({ activePowerUp: powerUp });
-  },
-
-  collect: (coins, cargo) => set((state) => ({
-    coinsCollected: state.coinsCollected + coins,
-    cargoCollected: state.cargoCollected + cargo,
-  })),
-
-  damageShip: (amount, reason) => set((state) => {
-    if (state.gameState !== 'PLAYING') return state;
-    const health = Math.max(0, state.health - amount);
-    return health > 0 ? { health } : { health, gameState: 'GAME_OVER', failureReason: reason };
-  }),
-
-  drainFuel: (amount, reason = 'REASON: FUEL DEPLETED') => set((state) => {
-    if (state.gameState !== 'PLAYING') return state;
-    const fuel = Math.max(0, state.fuel - amount);
-    return fuel > 0 ? { fuel } : { fuel, gameState: 'GAME_OVER', failureReason: reason };
-  }),
-
-  replenishFuel: (amount) => set((state) => (
-    state.gameState === 'PLAYING' ? { fuel: Math.min(state.maxFuel, state.fuel + amount) } : state
-  )),
-
-  finishRun: (distance, timeSurvived) => {
+  finishRun: ({ totals: run, failure, record, counts }) => {
     const state = get();
-    const run: RunTotals = {
-      distance,
-      timeSurvived,
-      coins: state.coinsCollected,
-      cargoCollected: state.cargoCollected,
-    };
     const score = computeScore(run);
     const unlocked: string[] = [];
 
@@ -242,7 +228,7 @@ export const useStore = create<GameState>((set, get) => ({
     let bonusXp = 0;
     const bonuses: string[] = [];
     const missions = state.missions.map((mission) => {
-      if (mission.completed) return mission;
+      if (mission.completed || !counts) return mission;
       const progress = Math.max(mission.progress, missionProgress(mission.id, run));
       if (progress < mission.target) return { ...mission, progress };
       const rule = MISSIONS.find((item) => item.id === mission.id);
@@ -254,31 +240,42 @@ export const useStore = create<GameState>((set, get) => ({
     });
 
     // Kept on this device until the server confirms it, so a sleeping server loses nothing.
-    const xp = computeXp(score);
-    runQueue.add({ ...run, runId: newRunId(), score, xp, bonusCoins, bonusXp });
-
-    const user = {
-      ...state.user,
-      coins: state.user.coins + run.coins + bonusCoins,
-      xp: state.user.xp + xp + bonusXp,
-      highScore: Math.max(state.user.highScore, score),
-    };
-    storage.setJson(PROFILE_KEY, { user, shieldLevel: state.shieldLevel, fuelLevel: state.fuelLevel } satisfies CachedProfile);
+    let { user } = state;
+    if (counts) {
+      const xp = computeXp(score);
+      runQueue.add({ ...record, ...run, score, xp, bonusCoins, bonusXp });
+      user = {
+        ...user,
+        coins: user.coins + run.coins + bonusCoins,
+        xp: user.xp + xp + bonusXp,
+        highScore: Math.max(user.highScore, score),
+      };
+      storage.setJson(PROFILE_KEY, { user, shieldLevel: state.shieldLevel, fuelLevel: state.fuelLevel } satisfies CachedProfile);
+    }
 
     set({
       gameState: 'GAME_OVER',
-      distance,
-      timeSurvived,
+      failureReason: failure,
+      distance: run.distance,
+      timeSurvived: run.timeSurvived,
       activePowerUp: null,
       achievements,
       shipSkins,
       missions,
       user,
-      lastRun: { ...run, score, bestScore: user.highScore, unlocked, bonuses },
+      lastRun: { ...run, score, bestScore: Math.max(user.highScore, score), unlocked, bonuses, practice: !counts },
     });
   },
 
   // Server values, plus whatever this device still has to send.
+  setCredits: (onServer) => {
+    const { user: old, shieldLevel, fuelLevel } = get();
+    const waiting = runQueue.all().reduce((sum, run) => sum + run.coins + run.bonusCoins, 0);
+    const user = { ...old, coins: onServer + waiting };
+    storage.setJson(PROFILE_KEY, { user, shieldLevel, fuelLevel } satisfies CachedProfile);
+    set({ user });
+  },
+
   applyProfile: (serverUser, levels) => {
     const state = get();
     const user = { ...serverUser };

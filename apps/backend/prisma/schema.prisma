@@ -23,14 +23,46 @@ model User {
   highScore      Int           @default(0)
   role           String        @default("player")
   banned         Boolean       @default(false)
+  // Play time this pilot may still hand in. It fills up in real time (lib/runs.ts).
+  airtimeSeconds Float         @default(60)
+  airtimeAt      DateTime      @default(now())
+  // True if every withdrawal waits for the admin. Set for pilots taken over by their old public id.
+  reviewClaims   Boolean       @default(false)
+  // False only for pilots from before keys existed, who may still be taken over by their id.
+  hadKey         Boolean       @default(false)
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
   ship           Ship?
   sessions       GameSession[]
   rewardClaims   RewardClaim[]
+  keys           PilotKey[]
+  tickets        RunTicket[]
 
   @@index([highScore])
   @@index([createdAt])
+}
+
+// A browser that may act as this pilot. Only a hash of its key is stored.
+model PilotKey {
+  hash           String        @id
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime      @default(now())
+
+  @@index([userId])
+}
+
+// Permission for one run, with the random seed it is played with. Deleted when used.
+model RunTicket {
+  id             String        @id @default(uuid())
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seed           Int
+  speedScale     Float
+  spawnScale     Float
+  createdAt      DateTime      @default(now())
+
+  @@index([userId, createdAt])
 }
 
 model Ship {
@@ -54,6 +86,7 @@ model GameSession {
   coinsEarned    Int           @default(0)
   xpEarned       Int           @default(0)
   damageTaken    Int           @default(0)
+  seconds        Int           @default(0)
   createdAt      DateTime      @default(now())
 
   @@index([userId])
@@ -67,7 +100,13 @@ model RewardClaim {
   amount        Int
   nonce         Int
   signature     String
+  // Fixed when the withdrawal is made, so a new rate does not change it.
+  tokenAmount   String   @default("")
+  signedAt      DateTime?
+  // pending: waits for the admin. approved: may be signed. rejected: credits given back.
   status        String   @default("approved")
+  // Why the admin has to look at it.
+  note          String   @default("")
   claimed       Boolean  @default(false)
   createdAt     DateTime @default(now())
   user          User     @relation(fields: [userId], references: [id])
@@ -86,5 +125,8 @@ model GameConfig {
   difficultySpeedScale Float    @default(1)
   difficultySpawnScale Float    @default(1)
   maintenanceMode      Boolean  @default(false)
+  // Credits paid out per day without asking the admin, for one pilot and for all together.
+  instantPayoutPilot   Int      @default(1000)
+  instantPayoutTotal   Int      @default(10000)
   updatedAt            DateTime @updatedAt
 }

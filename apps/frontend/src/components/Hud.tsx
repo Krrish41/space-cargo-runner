@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { Coins, Gauge, Magnet, Medal, Music, Music2, Pause, Play, Rocket, Shield, Timer, Trophy, Volume2, VolumeX } from 'lucide-react';
 import { pilotRank } from 'shared';
+import type { PowerUpKind } from 'shared';
 import { selectScore, useStore } from '../store/useStore';
-import type { PowerUpKind } from '../store/useStore';
 
 const POWER_UP_ICONS: Record<PowerUpKind, typeof Shield> = {
   Shield,

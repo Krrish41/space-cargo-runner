@@ -3,227 +3,281 @@ import { Prisma } from '@prisma/client';
 import { ethers } from 'ethers';
 import { Router } from 'express';
 import type { Server } from 'socket.io';
+import { asPilot, findPilotByKey, keyHashOf } from '../lib/auth';
+import { finishFirst, openForOtherWallet } from '../lib/claims';
 import { getGameConfig } from '../lib/config';
 import { cleanUsername, isUuid, publicIdOf, toOwnProfile } from '../lib/players';
+import type { UserWithShip } from '../lib/players';
 import { prisma } from '../lib/prisma';
-import { exceedsPlaytime, MISSION_BONUSES, parseRun, PLAYTIME_WINDOW_MS, scoreOf, xpOf } from '../lib/runs';
+import { addressOf, countHits } from '../lib/rateLimit';
+import { airtimeLeft, flyAgain, MISSION_BONUSES, readRun, scoreOf, xpOf } from '../lib/runs';
+import { RULES_VERSION } from '../lib/sim';
 import { provesWalletOwnership } from '../lib/walletLink';
+
+const HOUR_MS = 60 * 60 * 1000;
+const NEW_PILOTS_PER_HOUR = 60;
+const REPLAYS_PER_MINUTE = 30;
+const MAX_NEW_TICKETS = 10;
+// More than the 50 runs a browser keeps for a server that cannot be reached.
+const MAX_OPEN_TICKETS = 60;
 
 const isPrismaError = (error: unknown, code: string): boolean =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
 
-/** Pilot routes: sign in, link a wallet, save a run, rename. */
+const lockPilot = (tx: Prisma.TransactionClient, userId: string) =>
+  tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+
+// Neon sleeps too, and its first answer can take a few seconds.
+const PATIENT = { maxWait: 10_000, timeout: 15_000 };
+
+/** Makes a new guest who is signed in with this key. */
+async function createGuest(hash: string): Promise<UserWithShip> {
+  const username = `guest_${crypto.randomBytes(4).toString('hex')}`;
+  try {
+    return await prisma.user.create({
+      data: { username, usernameLowercase: username, hadKey: true, ship: { create: {} }, keys: { create: { hash } } },
+      include: { ship: true },
+    });
+  } catch (error) {
+    // The same browser asked twice at once and the other request won.
+    const pilot = isPrismaError(error, 'P2002') ? await findPilotByKey(hash) : null;
+    if (!pilot) throw error;
+    return pilot;
+  }
+}
+
+/**
+ * Pilots from before keys existed were recognised by their id alone, and those ids
+ * used to be public. Such an id works one last time here, to register the browser's
+ * key. Returns 'wallet' if the pilot has a wallet, because then only a signature
+ * from that wallet is proof enough.
+ */
+async function takeOverOldPilot(userId: string, hash: string): Promise<UserWithShip | 'wallet' | null> {
+  return prisma.$transaction(async (tx) => {
+    await lockPilot(tx, userId);
+    const pilot = await tx.user.findUnique({ where: { id: userId }, include: { ship: true, _count: { select: { keys: true } } } });
+    if (!pilot || pilot.hadKey || pilot._count.keys > 0) return null;
+    if (pilot.walletAddress) return 'wallet';
+    return tx.user.update({
+      where: { id: userId },
+      data: { reviewClaims: true, hadKey: true, keys: { create: { hash } }, ...(pilot.ship ? {} : { ship: { create: {} } }) },
+      include: { ship: true },
+    });
+  }, PATIENT);
+}
+
+/** Tickets for the next runs. The browser keeps a few, so a sleeping server does not stop anyone. */
+async function issueTickets(userId: string, wanted: unknown) {
+  const count = Math.min(MAX_NEW_TICKETS, Math.max(0, Math.floor(Number(wanted)) || 0));
+  if (count === 0) return {};
+  const { difficultySpeedScale: speedScale, difficultySpawnScale: spawnScale } = await getGameConfig();
+  const tickets = Array.from({ length: count }, () => ({
+    id: crypto.randomUUID(), userId, seed: crypto.randomInt(-(2 ** 31), 2 ** 31), speedScale, spawnScale,
+  }));
+  await prisma.runTicket.createMany({ data: tickets });
+  const surplus = await prisma.runTicket.findMany({
+    where: { userId }, orderBy: { createdAt: 'desc' }, skip: MAX_OPEN_TICKETS, select: { id: true },
+  });
+  if (surplus.length > 0) await prisma.runTicket.deleteMany({ where: { id: { in: surplus.map((ticket) => ticket.id) } } });
+  return { rules: RULES_VERSION, tickets: tickets.map(({ userId: _userId, ...ticket }) => ticket) };
+}
+
+/** Pilot routes: sign in, link a wallet, get tickets, save a run, rename. */
 export function playersRouter(io: Server): Router {
   const router = Router();
+  const newPilots = countHits({ max: NEW_PILOTS_PER_HOUR, windowMs: HOUR_MS });
+  const replays = countHits({ max: REPLAYS_PER_MINUTE, windowMs: 60_000 });
 
-  // Returns the pilot for a known id, or creates a new guest.
+  // Returns the pilot of this browser's key, or creates a new guest for it.
   router.post('/auth', async (req, res) => {
-    const { userId } = req.body;
+    const hash = keyHashOf(req);
+    if (!hash) {
+      res.status(426).json({ success: false, message: 'There is a new version of the game. Reload the page.' });
+      return;
+    }
+    const welcome = async (pilot: UserWithShip, more = {}) => {
+      res.json({ success: true, user: toOwnProfile(pilot), ...more, ...(await issueTickets(pilot.id, req.body.tickets)) });
+    };
     try {
-      const existing = isUuid(userId)
-        ? await prisma.user.findUnique({ where: { id: userId }, include: { ship: true } })
-        : null;
-      if (existing?.ship) {
-        res.json({ success: true, user: toOwnProfile(existing) });
+      const known = await findPilotByKey(hash);
+      if (known) {
+        await welcome(known);
         return;
       }
-      if (existing) {
-        const repaired = await prisma.user.update({
-          where: { id: existing.id },
-          data: { ship: { create: {} } },
-          include: { ship: true },
-        });
-        res.json({ success: true, user: toOwnProfile(repaired) });
+      const old = isUuid(req.body.userId) ? await takeOverOldPilot(req.body.userId, hash) : null;
+      if (old && old !== 'wallet') {
+        await welcome(old);
         return;
       }
-
-      const username = `guest_${crypto.randomBytes(4).toString('hex')}`;
-      const created = await prisma.user.create({
-        data: { username, usernameLowercase: username, ship: { create: {} } },
-        include: { ship: true },
-      });
-      res.json({ success: true, user: toOwnProfile(created) });
+      if (!newPilots.allow(addressOf(req))) {
+        res.status(429).json({ success: false, message: 'Too many new pilots from this address. Try again later.' });
+        return;
+      }
+      await welcome(await createGuest(hash), { walletNeeded: old === 'wallet' });
     } catch (error) {
       console.error('Auth error:', error);
       res.status(500).json({ success: false, message: 'Authentication failed' });
     }
   });
 
-  // Links a wallet to a pilot, or signs in to the pilot that already owns it.
+  // Links a wallet to a pilot, or signs this browser in to the pilot that already owns it.
   // Both need a signature: a wallet address is public, so it proves nothing by itself.
-  router.post('/wallet/bind', async (req, res) => {
-    const { userId, walletAddress, signature, issuedAt } = req.body;
-    if (!isUuid(userId) || typeof walletAddress !== 'string' || !ethers.isAddress(walletAddress)) {
-      res.status(400).json({ success: false, message: 'Missing or invalid userId or walletAddress' });
+  router.post('/wallet/bind', asPilot('Failed to bind wallet', async (req, res, pilot) => {
+    const { walletAddress, signature, issuedAt } = req.body;
+    if (typeof walletAddress !== 'string' || !ethers.isAddress(walletAddress)) {
+      res.status(400).json({ success: false, message: 'Missing or invalid walletAddress' });
       return;
     }
-    if (!provesWalletOwnership(walletAddress, publicIdOf(userId), issuedAt, signature)) {
+    if (!provesWalletOwnership(walletAddress, publicIdOf(pilot.id), issuedAt, signature)) {
       res.status(401).json({ success: false, message: 'Sign the message in your wallet to link it' });
       return;
     }
 
     const address = ethers.getAddress(walletAddress);
-    try {
-      const owner = await prisma.user.findFirst({
-        where: { walletAddress: { in: [address, address.toLowerCase()] } },
-        include: { ship: true },
-      });
-      if (owner) {
-        res.json({ success: true, user: toOwnProfile(owner) });
-        return;
-      }
-      const user = await prisma.user.update({
-        where: { id: userId },
-        data: { walletAddress: address },
-        include: { ship: true },
-      });
-      res.json({ success: true, user: toOwnProfile(user) });
-    } catch (error) {
-      if (isPrismaError(error, 'P2025')) {
-        res.status(404).json({ success: false, message: 'Pilot not found' });
-        return;
-      }
-      console.error('Wallet bind error:', error);
-      res.status(500).json({ success: false, message: 'Failed to bind wallet' });
+    const owner = await prisma.user.findFirst({
+      where: { walletAddress: { in: [address, address.toLowerCase()] } },
+      include: { ship: true },
+    });
+    if (owner) {
+      await prisma.pilotKey.update({ where: { hash: keyHashOf(req)! }, data: { userId: owner.id } });
+      res.json({ success: true, user: toOwnProfile(owner) });
+      return;
     }
-  });
+    const unfinished = await openForOtherWallet(pilot.id, address);
+    if (unfinished) {
+      res.status(409).json({ success: false, message: finishFirst(unfinished) });
+      return;
+    }
+    const user = await prisma.user.update({ where: { id: pilot.id }, data: { walletAddress: address }, include: { ship: true } });
+    res.json({ success: true, user: toOwnProfile(user) });
+  }));
 
-  // Saves one finished run. `runId` makes it safe to send the same run twice.
-  router.post('/user/sync', async (req, res) => {
-    const { userId, runId } = req.body;
-    if (!isUuid(userId) || (runId !== undefined && !isUuid(runId))) {
-      res.status(400).json({ success: false, message: 'Missing or invalid userId or runId' });
+  router.post('/tickets', asPilot('No tickets right now', async (req, res, pilot) => {
+    res.json({ success: true, ...(await issueTickets(pilot.id, req.body.count)) });
+  }));
+
+  // Saves one finished run. Sending the same run twice is safe: its id is the key of the saved row.
+  router.post('/user/sync', asPilot('Sync failed', async (req, res, pilot) => {
+    const { runId } = req.body;
+    if (pilot.banned) {
+      res.status(403).json({ success: false, message: 'This pilot is banned' });
+      return;
+    }
+    const [config, saved, ticket] = await Promise.all([
+      getGameConfig(),
+      isUuid(runId) ? prisma.gameSession.findUnique({ where: { id: runId }, select: { userId: true } }) : null,
+      isUuid(runId) ? prisma.runTicket.findUnique({ where: { id: runId } }) : null,
+    ]);
+    if (saved) {
+      if (saved.userId === pilot.id) res.json({ success: true, duplicate: true, user: toOwnProfile(pilot) });
+      else res.status(400).json({ success: false, message: 'Invalid runId' });
+      return;
+    }
+    if (config.maintenanceMode) {
+      res.status(503).json({ success: false, message: 'Scores are paused for maintenance. Try again later.' });
       return;
     }
 
-    try {
-      const config = await getGameConfig();
-      if (config.maintenanceMode) {
-        res.status(503).json({ success: false, message: 'Scores are paused for maintenance. Try again later.' });
-        return;
-      }
+    const flown = ticket && ticket.userId !== pilot.id ? 'This ticket belongs to another pilot' : readRun(req.body, ticket, pilot);
+    if (typeof flown === 'string') {
+      res.status(400).json({ success: false, message: flown });
+      return;
+    }
+    const tooEarly = () => res.status(429).json({ success: false, message: 'This run is longer than the time that has passed. Try again later.' });
+    if (airtimeLeft(pilot) < flown.seconds) {
+      tooEarly();
+      return;
+    }
+    if (!replays.allow(pilot.id)) {
+      res.status(429).json({ success: false, message: 'Too many runs at once. Try again in a minute.' });
+      return;
+    }
+    const run = flyAgain(flown);
+    if (!run) {
+      // A forged run costs its air time too, so the server cannot be kept busy with them.
+      const airtimeSeconds = airtimeLeft(pilot) - flown.seconds;
+      await prisma.user.update({ where: { id: pilot.id }, data: { airtimeSeconds, airtimeAt: new Date() } });
+      res.status(400).json({ success: false, message: 'The steering does not lead to this result' });
+      return;
+    }
 
-      const run = parseRun(req.body, config.difficultySpawnScale);
-      if (typeof run === 'string') {
-        res.status(400).json({ success: false, message: run });
-        return;
-      }
+    const score = scoreOf(run);
+    const missions: string[] = [];
+    let coins = run.coins;
+    let xp = xpOf(score);
+    const updated = await prisma.$transaction(async (tx) => {
+      // One run at a time per pilot, so air time and mission bonuses cannot be used twice.
+      await lockPilot(tx, pilot.id);
+      if (await tx.gameSession.findUnique({ where: { id: flown.runId }, select: { id: true } })) return 'duplicate';
+      const current = await tx.user.findUniqueOrThrow({ where: { id: pilot.id } });
+      const now = new Date();
+      const airtime = airtimeLeft(current, now.getTime());
+      if (airtime < flown.seconds) return 'early';
 
-      const user = await prisma.user.findUnique({ where: { id: userId }, include: { ship: true } });
-      if (!user) {
-        res.status(404).json({ success: false, message: 'Pilot not found' });
-        return;
-      }
-      if (user.banned) {
-        res.status(403).json({ success: false, message: 'This pilot is banned' });
-        return;
-      }
-
-      if (runId) {
-        const saved = await prisma.gameSession.findUnique({ where: { id: runId }, select: { userId: true } });
-        if (saved) {
-          if (saved.userId === userId) res.json({ success: true, duplicate: true, user: toOwnProfile(user) });
-          else res.status(400).json({ success: false, message: 'Invalid runId' });
-          return;
-        }
-      }
-
-      const recent = await prisma.gameSession.aggregate({
-        where: { userId, createdAt: { gte: new Date(Date.now() - PLAYTIME_WINDOW_MS) } },
-        _sum: { distance: true },
-      });
-      if (exceedsPlaytime((recent._sum.distance ?? 0) + run.distance, user.createdAt)) {
-        res.status(400).json({ success: false, message: 'More flight time than this account can have played' });
-        return;
-      }
-
-      const score = scoreOf(run);
-      let coins = run.coins;
-      let xp = xpOf(score);
-      const missions: string[] = [];
+      const { _max: best } = await tx.gameSession.aggregate({ where: { userId: pilot.id }, _max: { distance: true, cargoCollected: true } });
       for (const mission of MISSION_BONUSES) {
-        if (run[mission.field] < mission.target) continue;
-        const earlier = await prisma.gameSession.findFirst({
-          where: { userId, [mission.field]: { gte: mission.target } },
-          select: { id: true },
-        });
-        if (earlier) continue;
+        if (run[mission.field] < mission.target || (best[mission.field] ?? 0) >= mission.target) continue;
         coins += mission.coins;
         xp += mission.xp;
         missions.push(mission.id);
       }
-
-      const [, , updated] = await prisma.$transaction([
-        prisma.gameSession.create({
-          data: {
-            ...(runId ? { id: runId } : {}),
-            userId,
-            distance: run.distance,
-            score,
-            cargoCollected: run.cargoCollected,
-            coinsEarned: coins,
-            xpEarned: xp,
-          },
-        }),
-        prisma.user.updateMany({ where: { id: userId, highScore: { lt: score } }, data: { highScore: score } }),
-        prisma.user.update({
-          where: { id: userId },
-          data: { coins: { increment: coins }, xp: { increment: xp } },
-          include: { ship: true },
-        }),
-      ]);
-
-      io.emit('runFinished', {
-        id: publicIdOf(userId),
-        username: updated.username,
-        xp,
-        highScore: score,
-        at: new Date().toISOString(),
+      await tx.gameSession.create({
+        data: {
+          id: flown.runId, userId: pilot.id, distance: run.distance, score, cargoCollected: run.cargoCollected,
+          coinsEarned: coins, xpEarned: xp, seconds: run.timeSurvived,
+        },
       });
-      res.json({ success: true, score, missions, user: toOwnProfile(updated) });
-    } catch (error) {
-      // Two copies of the same run arrived together and the other one won.
-      if (isPrismaError(error, 'P2002')) {
-        const user = await prisma.user.findUnique({ where: { id: userId }, include: { ship: true } });
-        res.json({ success: true, duplicate: true, user: user && toOwnProfile(user) });
-        return;
-      }
-      console.error('Sync error:', error);
-      res.status(500).json({ success: false, message: 'Sync failed' });
-    }
-  });
+      await tx.runTicket.deleteMany({ where: { id: flown.runId } });
+      return tx.user.update({
+        where: { id: pilot.id },
+        data: {
+          coins: { increment: coins },
+          xp: { increment: xp },
+          highScore: Math.max(current.highScore, score),
+          airtimeSeconds: airtime - flown.seconds,
+          airtimeAt: now,
+        },
+        include: { ship: true },
+      });
+    }, PATIENT);
 
-  router.post('/user/rename', async (req, res) => {
-    const { userId, newName } = req.body;
-    const username = cleanUsername(newName);
-    if (!isUuid(userId)) {
-      res.status(400).json({ success: false, message: 'Missing or invalid userId' });
+    if (updated === 'early') {
+      tooEarly();
       return;
     }
+    if (updated === 'duplicate') {
+      const user = await prisma.user.findUniqueOrThrow({ where: { id: pilot.id }, include: { ship: true } });
+      res.json({ success: true, duplicate: true, user: toOwnProfile(user) });
+      return;
+    }
+    io.emit('runFinished', {
+      id: publicIdOf(pilot.id),
+      username: updated.username,
+      xp,
+      highScore: score,
+      at: new Date().toISOString(),
+    });
+    res.json({ success: true, score, missions, user: toOwnProfile(updated) });
+  }));
+
+  router.post('/user/rename', asPilot('Failed to rename', async (req, res, pilot) => {
+    const username = cleanUsername(req.body.newName);
     if (!username) {
       res.status(400).json({ success: false, message: 'Use 3 to 20 letters, numbers, spaces, dots, dashes or underscores.' });
       return;
     }
     try {
       const user = await prisma.user.update({
-        where: { id: userId },
+        where: { id: pilot.id },
         data: { username, usernameLowercase: username.toLowerCase() },
         include: { ship: true },
       });
       res.json({ success: true, user: toOwnProfile(user) });
     } catch (error) {
-      if (isPrismaError(error, 'P2002')) {
-        res.status(400).json({ success: false, message: 'Name already taken' });
-        return;
-      }
-      if (isPrismaError(error, 'P2025')) {
-        res.status(404).json({ success: false, message: 'Pilot not found' });
-        return;
-      }
-      console.error('Rename error:', error);
-      res.status(500).json({ success: false, message: 'Failed to rename' });
+      if (!isPrismaError(error, 'P2002')) throw error;
+      res.status(400).json({ success: false, message: 'Name already taken' });
     }
-  });
+  }));
 
   return router;
 }

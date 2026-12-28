@@ -1,9 +1,16 @@
-import type { RunTotals } from 'shared';
+import type { RunSetup, RunTotals } from 'shared';
 import { storage } from './storage';
 
-/** A finished run that the server has not confirmed yet. */
-export interface PendingRun extends RunTotals {
+/** How a run was flown. The server plays it again from this and does not look at the result. */
+export interface FlightRecord extends Omit<RunSetup, 'speedScale' | 'spawnScale'> {
   runId: string;
+  rules: number;
+  ticks: number;
+  steering: string;
+}
+
+/** A finished run that the server has not confirmed yet. */
+export interface PendingRun extends RunTotals, FlightRecord {
   score: number;
   xp: number;
   bonusCoins: number;
@@ -26,7 +33,8 @@ export function newRunId(): string {
 export const runQueue = {
   all(): PendingRun[] {
     const runs = storage.getJson<PendingRun[]>(KEY);
-    return Array.isArray(runs) ? runs : [];
+    // Runs saved by older versions have no steering log, so no server can check them.
+    return Array.isArray(runs) ? runs.filter((run) => typeof run.steering === 'string') : [];
   },
 
   add(run: PendingRun): void {

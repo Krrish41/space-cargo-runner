@@ -2,9 +2,9 @@ import crypto from 'crypto';
 import type { Prisma } from '@prisma/client';
 
 /**
- * A pilot's `id` is the only thing a guest needs to act as that pilot, so it is
- * a secret between the server and that browser. Everything other players can see
- * (leaderboard, feed, socket broadcasts) carries this one-way public id instead.
+ * Everything other players can see (leaderboard, feed, socket broadcasts) carries this
+ * one-way public id. The real id stays between the server and the pilot's own browser,
+ * although it opens nothing: requests are signed in with a key (lib/auth.ts).
  */
 export function publicIdOf(userId: string): string {
   return crypto.createHash('sha256').update(`scr-public:${userId}`).digest('hex').slice(0, 16);

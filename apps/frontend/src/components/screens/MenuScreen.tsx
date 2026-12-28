@@ -61,6 +61,7 @@ function ago(iso: string | undefined): string | null {
 function useServerNotice(): string | null {
   const connection = useStore((state) => state.connection);
   const maintenance = useStore((state) => state.gameConfig.maintenanceMode);
+  const walletNeeded = useStore((state) => state.walletNeeded);
   const [slow, setSlow] = useState(false);
 
   // A server that is awake answers within a second or two, so do not flash a message for that.
@@ -69,9 +70,11 @@ function useServerNotice(): string | null {
     return () => clearTimeout(timer);
   }, []);
 
+  if (connection === 'outdated') return 'There is a new version of the game. Reload the page to get it.';
   if (connection === 'offline') return "Can't reach the server. You can still play: runs are saved here and sent when it is back.";
   if (connection === 'connecting') return slow ? 'The server is waking up, which can take a minute. You can play now: runs are saved and sent later.' : null;
   if (maintenance) return 'Scores are paused for maintenance. Runs are saved here and sent afterwards.';
+  if (walletNeeded) return 'Your earlier pilot belongs to your wallet. Press Link wallet to get its credits and upgrades back.';
   return null;
 }
 

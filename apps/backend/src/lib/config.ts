@@ -9,6 +9,8 @@ export const CONFIG_DEFAULTS = {
   difficultySpeedScale: 1,
   difficultySpawnScale: 1,
   maintenanceMode: false,
+  instantPayoutPilot: 1000,
+  instantPayoutTotal: 10_000,
 };
 
 export type GameConfigValues = typeof CONFIG_DEFAULTS;
@@ -22,6 +24,9 @@ const LIMITS = {
   coinToTokenRate: { min: 1, max: 1000, whole: true },
   difficultySpeedScale: { min: 0.1, max: 5, whole: false },
   difficultySpawnScale: { min: 0.1, max: 5, whole: false },
+  // 0 sends every withdrawal to the admin.
+  instantPayoutPilot: { min: 0, max: 100_000_000, whole: true },
+  instantPayoutTotal: { min: 0, max: 100_000_000, whole: true },
 } as const;
 
 const CACHE_MS = 30_000;
@@ -36,10 +41,15 @@ function pick(row: GameConfig): GameConfigValues {
     difficultySpeedScale: row.difficultySpeedScale,
     difficultySpawnScale: row.difficultySpawnScale,
     maintenanceMode: row.maintenanceMode,
+    instantPayoutPilot: row.instantPayoutPilot,
+    instantPayoutTotal: row.instantPayoutTotal,
   };
 }
 
-/** Admin-tunable settings. Falls back to the defaults if the table cannot be read. */
+/**
+ * Admin-tunable settings. If they cannot be read, the last known ones stay valid. Without
+ * any it throws: the defaults must not open payouts that the admin has closed.
+ */
 export async function getGameConfig(): Promise<GameConfigValues> {
   if (cache && cache.expiresAt > Date.now()) return cache.values;
   try {
@@ -48,8 +58,9 @@ export async function getGameConfig(): Promise<GameConfigValues> {
     cache = { values, expiresAt: Date.now() + CACHE_MS };
     return values;
   } catch (error) {
-    console.error('Config read failed, using defaults:', error);
-    return { ...CONFIG_DEFAULTS };
+    console.error('Config read failed:', error);
+    if (cache) return cache.values;
+    throw error;
   }
 }
 
@@ -70,6 +81,7 @@ export async function updateGameConfig(patch: Record<string, unknown>): Promise<
     create: { id: 'singleton', ...data },
     update: data,
   });
-  cache = null;
-  return pick(row);
+  const values = pick(row);
+  cache = { values, expiresAt: Date.now() + CACHE_MS };
+  return values;
 }

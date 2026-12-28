@@ -1,4 +1,5 @@
 import { BACKEND_URL } from './config';
+import { pilotKey } from './pilotKey';
 
 export class ApiError extends Error {
   /** HTTP status, or 0 when the server could not be reached. */
@@ -15,15 +16,21 @@ export class ApiError extends Error {
   }
 }
 
-/** JSON request to the backend. A body makes it a POST. */
-export async function api<T>(path: string, body?: unknown): Promise<T> {
+/** Public data, without the pilot's key. */
+export const publicApi = <T>(path: string): Promise<T> => request<T>(path);
+
+/** A request as this browser's pilot. A body makes it a POST. */
+export const api = <T>(path: string, body?: unknown): Promise<T> => {
+  const headers: Record<string, string> = { Authorization: `Bearer ${pilotKey()}` };
+  if (body === undefined) return request<T>(path, { headers });
+  headers['Content-Type'] = 'application/json';
+  return request<T>(path, { method: 'POST', headers, body: JSON.stringify(body) });
+};
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${BACKEND_URL}${path}`, body === undefined ? undefined : {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    res = await fetch(`${BACKEND_URL}${path}`, init);
   } catch {
     throw new ApiError("Can't reach the server", 0);
   }

@@ -2,8 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { Gamepad2, LogOut, Menu, X } from 'lucide-react';
 import { adminApi, adminToken } from './adminApi';
-import type { AdminClaimRow, AdminUserRow, GameConfig } from 'shared';
-import { DEFAULT_GAME_CONFIG } from 'shared';
+import type { AdminClaimRow, AdminConfig, AdminUserRow } from 'shared';
 import './admin.css';
 
 type Tab = 'overview' | 'users' | 'sessions' | 'claims' | 'config';
@@ -316,6 +315,7 @@ function EditUserModal({ user, onClose, onSaved }: { user: AdminUserRow; onClose
   const [xp, setXp] = useState(String(user.xp));
   const [highScore, setHighScore] = useState(String(user.highScore));
   const [role, setRole] = useState(user.role);
+  const [reviewClaims, setReviewClaims] = useState(user.reviewClaims);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -323,12 +323,17 @@ function EditUserModal({ user, onClose, onSaved }: { user: AdminUserRow; onClose
     setSaving(true);
     setError('');
     try {
+      // Only what was changed, because the pilot may have played or withdrawn since this page was loaded.
+      const changed = (text: string, before: number) => (text.trim() !== '' && Number(text) !== before ? Number(text) : undefined);
+      const newCoins = changed(coins, user.coins);
       await adminApi.updateUser(user.id, {
-        username,
-        coins: Number(coins),
-        xp: Number(xp),
-        highScore: Number(highScore),
-        role,
+        username: username === user.username ? undefined : username,
+        coins: newCoins,
+        coinsBefore: newCoins === undefined ? undefined : user.coins,
+        xp: changed(xp, user.xp),
+        highScore: changed(highScore, user.highScore),
+        role: role === user.role ? undefined : role,
+        reviewClaims: reviewClaims === user.reviewClaims ? undefined : reviewClaims,
       });
       onSaved();
     } catch (reason) {
@@ -355,6 +360,10 @@ function EditUserModal({ user, onClose, onSaved }: { user: AdminUserRow; onClose
             </select>
           </label>
         </div>
+        <label className="admin-check">
+          <input type="checkbox" checked={reviewClaims} onChange={(e) => setReviewClaims(e.target.checked)} />
+          Check every withdrawal by hand
+        </label>
         {error && <div className="admin-error">{error}</div>}
         <div className="admin-modal-actions">
           <button className="admin-btn" onClick={onClose}>Cancel</button>
@@ -450,12 +459,15 @@ function ClaimsTab() {
                   <td className="mono">{shortAddr(c.walletAddress)}</td>
                   <td>{fmt(c.amount)}</td>
                   <td>{c.nonce}</td>
-                  <td><span className={`tag ${c.status === 'rejected' ? 'danger' : c.status === 'pending' ? 'warn' : 'ok'}`}>{c.status}</span></td>
-                  <td>{c.claimed ? '✓ claimed' : '—'}</td>
+                  <td>
+                    <span className={`tag ${c.status === 'rejected' ? 'danger' : c.status === 'pending' ? 'warn' : 'ok'}`}>{c.status}</span>
+                    {c.note && <div className="admin-claim-note">{c.note}</div>}
+                  </td>
+                  <td>{c.claimed ? '✓ claimed' : c.signed ? 'signed' : '—'}</td>
                   <td>{shortDate(c.createdAt)}</td>
                   <td className="admin-row-actions">
                     <button className="admin-btn tiny" disabled={c.status !== 'pending'} onClick={() => void run(() => adminApi.moderateClaim(c.id, 'approved'))}>Approve</button>
-                    <button className="admin-btn tiny danger" disabled={c.status === 'rejected' || c.claimed} onClick={() => onReject(c)}>Reject</button>
+                    <button className="admin-btn tiny danger" disabled={c.status === 'rejected' || c.signed} onClick={() => onReject(c)}>Reject</button>
                   </td>
                 </tr>
               ))}
@@ -464,28 +476,31 @@ function ClaimsTab() {
           </table>
         </div>
       )}
-      <p className="admin-note">Rejecting an unclaimed reward refunds the pilot's coins.</p>
+      <p className="admin-note">
+        Pending claims wait for you. After you approve one, the pilot can fetch the signature and mint the tokens. Rejecting gives the
+        credits back. A signed claim cannot be rejected, because the contract accepts its signature at any time.
+      </p>
     </div>
   );
 }
 
 // ============================================================ Config
 function ConfigTab() {
-  const [cfg, setCfg] = useState<GameConfig | null>(null);
+  const [cfg, setCfg] = useState<AdminConfig | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     adminApi.getConfig()
-      .then((r) => setCfg({ ...DEFAULT_GAME_CONFIG, ...r.config }))
+      .then((r) => setCfg(r.config))
       .catch((reason) => setError(messageOf(reason)));
   }, []);
 
   // Without the live values there is nothing safe to edit: saving would overwrite them with defaults.
   if (!cfg) return error ? <ErrorBox message={error} /> : <Loading />;
 
-  const num = (key: keyof GameConfig) => (e: ChangeEvent<HTMLInputElement>) =>
+  const num = (key: keyof AdminConfig) => (e: ChangeEvent<HTMLInputElement>) =>
     setCfg({ ...cfg, [key]: Number(e.target.value) });
 
   const save = async () => {
@@ -494,7 +509,7 @@ function ConfigTab() {
     setSaved(false);
     try {
       const r = await adminApi.updateConfig(cfg);
-      setCfg({ ...DEFAULT_GAME_CONFIG, ...r.config });
+      setCfg(r.config);
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
     } catch (reason) {
@@ -504,10 +519,12 @@ function ConfigTab() {
     }
   };
 
-  const fields: { key: keyof GameConfig; label: string; hint: string }[] = [
+  const fields: { key: keyof AdminConfig; label: string; hint: string }[] = [
     { key: 'shieldUpgradeBaseCost', label: 'Shield upgrade base cost', hint: 'cost = level × this' },
     { key: 'fuelUpgradeBaseCost', label: 'Fuel upgrade base cost', hint: 'cost = level × this' },
     { key: 'minClaimAmount', label: 'Min withdrawal (coins)', hint: 'minimum coins to claim tokens' },
+    { key: 'instantPayoutPilot', label: 'Instant payout per pilot', hint: 'credits per day without your approval' },
+    { key: 'instantPayoutTotal', label: 'Instant payout in total', hint: 'credits per day for all pilots together' },
     { key: 'coinToTokenRate', label: 'Coin → token rate', hint: 'tokens minted per coin' },
     { key: 'difficultySpeedScale', label: 'Difficulty speed scale', hint: '1 = default ramp' },
     { key: 'difficultySpawnScale', label: 'Difficulty spawn scale', hint: '1 = default pressure' },

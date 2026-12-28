@@ -1,10 +1,12 @@
-import { DEFAULT_GAME_CONFIG, walletLinkMessage } from 'shared';
+import { DEFAULT_GAME_CONFIG, RULES_VERSION, walletLinkMessage } from 'shared';
 import type { FeedItem, GameConfig, LeaderboardEntry, LeaderboardPeriod, PilotProfile, ShipLevels } from 'shared';
 import { useStore } from '../store/useStore';
-import { api, ApiError } from './api';
+import { api, ApiError, publicApi } from './api';
 import { BACKEND_URL } from './config';
 import { runQueue } from './runQueue';
 import { storage } from './storage';
+import { tickets } from './tickets';
+import type { Ticket } from './tickets';
 
 /**
  * Everything that talks to the server.
@@ -15,6 +17,11 @@ import { storage } from './storage';
  */
 
 type ServerPilot = PilotProfile & { ship: ShipLevels | null };
+
+interface TicketOffer {
+  rules?: number;
+  tickets?: Ticket[];
+}
 
 const RETRY_SECONDS = [5, 10, 20, 40, 60];
 
@@ -30,6 +37,18 @@ function applyServerPilot(pilot: ServerPilot): void {
   useStore.getState().applyProfile(user, ship ? { shieldLevel: ship.shieldLevel, fuelLevel: ship.fuelLevel } : undefined);
 }
 
+const setWalletNeeded = (walletNeeded: boolean) => {
+  storage.set('scr:walletNeeded', String(walletNeeded));
+  useStore.setState({ walletNeeded });
+};
+
+/** Puts new tickets into the stock. Tickets for other rules mean that this page is too old. */
+function storeTickets(pilot: string | undefined, offer: TicketOffer): void {
+  if (!pilot || !offer.tickets) return;
+  if (offer.rules === RULES_VERSION) tickets.add(pilot, offer.tickets);
+  else useStore.setState({ connection: 'outdated' });
+}
+
 export function startSession(): void {
   if (started) return;
   started = true;
@@ -37,6 +56,7 @@ export function startSession(): void {
   // A finished run is sent straight away when the server is up.
   useStore.subscribe((state, previous) => {
     if (state.lastRun && state.lastRun !== previous.lastRun) void flushRuns();
+    if (state.gameState === 'PLAYING' && previous.gameState !== 'PLAYING') void refillTickets();
   });
   void connect();
 }
@@ -52,20 +72,40 @@ export function connect(): Promise<void> {
 async function signIn(): Promise<void> {
   clearTimeout(retryTimer);
   try {
-    const { user } = await api<{ user: ServerPilot }>('/api/auth', {
-      isGuest: true,
+    // The key in the request says who this is. The id is only for pilots from before keys existed.
+    const answer = await api<{ user: ServerPilot; walletNeeded?: boolean } & TicketOffer>('/api/auth', {
       userId: storage.get('userId') ?? undefined,
+      tickets: tickets.missing(useStore.getState().user.publicId ?? ''),
     });
-    applyServerPilot(user);
+    applyServerPilot(answer.user);
+    if (answer.walletNeeded) setWalletNeeded(true);
     useStore.setState({ connection: 'online' });
+    storeTickets(answer.user.publicId, answer);
     void loadConfig();
     void loadFeed();
     void listenToFeed();
     await flushRuns();
     if (runQueue.all().length === 0) attempt = 0;
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 426) {
+      useStore.setState({ connection: 'outdated' });
+      return;
+    }
     useStore.setState({ connection: 'offline' });
     scheduleRetry();
+  }
+}
+
+/** Fills the stock up again once half of it is used. */
+async function refillTickets(): Promise<void> {
+  const { connection, user } = useStore.getState();
+  if (connection !== 'online' || !user.publicId) return;
+  const count = tickets.missing(user.publicId);
+  if (count < 5) return;
+  try {
+    storeTickets(user.publicId, await api<TicketOffer>('/api/tickets', { count }));
+  } catch {
+    // The next run or the next sign-in asks again.
   }
 }
 
@@ -86,10 +126,9 @@ export function flushRuns(): Promise<void> {
 
 async function sendRuns(): Promise<void> {
   for (let run = runQueue.all()[0]; run; run = runQueue.all()[0]) {
-    const userId = storage.get('userId');
-    if (!userId || useStore.getState().connection !== 'online') return;
+    if (useStore.getState().connection !== 'online') return;
     try {
-      const { user } = await api<{ user: ServerPilot }>('/api/user/sync', { userId, ...run });
+      const { user } = await api<{ user: ServerPilot }>('/api/user/sync', { userId: storage.get('userId'), ...run });
       runQueue.remove(run.runId);
       applyServerPilot(user);
     } catch (error) {
@@ -109,7 +148,7 @@ async function sendRuns(): Promise<void> {
 
 export async function loadConfig(): Promise<void> {
   try {
-    const { config } = await api<{ config: Partial<GameConfig> }>('/api/config');
+    const { config } = await publicApi<{ config: Partial<GameConfig> }>('/api/config');
     useStore.setState({ gameConfig: { ...DEFAULT_GAME_CONFIG, ...config } });
   } catch {
     // The default settings are fine to play with.
@@ -118,7 +157,7 @@ export async function loadConfig(): Promise<void> {
 
 async function loadFeed(): Promise<void> {
   try {
-    const { feed } = await api<{ feed: FeedItem[] }>('/api/feed');
+    const { feed } = await publicApi<{ feed: FeedItem[] }>('/api/feed');
     useStore.setState({ liveFeed: feed });
   } catch {
     // The panel keeps showing what it has.
@@ -142,7 +181,7 @@ async function listenToFeed(): Promise<void> {
 export async function loadLeaderboard(period: LeaderboardPeriod = useStore.getState().leaderboardPeriod): Promise<void> {
   useStore.setState({ leaderboardPeriod: period, leaderboardError: false, topRunners: null });
   try {
-    const { leaderboard } = await api<{ leaderboard: LeaderboardEntry[] }>(`/api/leaderboard?period=${period}`);
+    const { leaderboard } = await publicApi<{ leaderboard: LeaderboardEntry[] }>(`/api/leaderboard?period=${period}`);
     // Ignore an answer for a tab the player has already left.
     if (useStore.getState().leaderboardPeriod === period) useStore.setState({ topRunners: leaderboard });
   } catch {
@@ -176,25 +215,50 @@ export async function linkWallet(address: string, sign: (message: string) => Pro
   let signature: string;
   try {
     signature = await sign(walletLinkMessage(address, user.publicId ?? '', issuedAt));
-  } catch {
-    return 'You did not sign the link request.';
+  } catch (error) {
+    const said = String((error as Error | undefined)?.message);
+    return /rejected|denied/i.test(said) ? 'You did not sign the link request.' : 'Your wallet could not sign the link request. Open it and try again.';
   }
-  return pilotAction('/api/wallet/bind', { walletAddress: address, issuedAt, signature });
+  const problem = await pilotAction('/api/wallet/bind', { walletAddress: address, issuedAt, signature });
+  if (problem) return problem;
+  setWalletNeeded(false);
+  // The answer can be another pilot, who needs tickets of their own.
+  void refillTickets();
+  return null;
 }
 
-export interface SignedReward {
+interface RewardAnswer {
   amount: number;
+  remainingCoins: number;
+  reissued: boolean;
+}
+export interface SignedReward extends RewardAnswer {
+  review: false;
   tokenAmount: string;
   nonce: number;
   signature: string;
-  remainingCoins: number;
-  reissued?: boolean;
+}
+/** The withdrawal is large, so the admin looks at it before it is signed. */
+interface RewardInReview extends RewardAnswer {
+  review: true;
 }
 
-export async function requestReward(amount: number): Promise<SignedReward> {
+export interface OpenClaim {
+  amount: number;
+  status: 'pending' | 'approved';
+}
+
+/** The withdrawal that is not finished yet. A rejected one has given its credits back, so they are updated too. */
+export async function loadOpenClaim(): Promise<OpenClaim | null> {
+  const { claim, coins } = await api<{ claim: OpenClaim | null; coins: number }>('/api/rewards/open');
+  useStore.getState().setCredits(coins);
+  return claim;
+}
+
+export async function requestReward(amount: number): Promise<SignedReward | RewardInReview> {
   if (useStore.getState().connection !== 'online') throw new ApiError('The server is not reachable yet. Try again in a moment.', 0);
   await flushRuns();
-  const reward = await api<SignedReward>('/api/rewards/sign', { userId: storage.get('userId'), amount });
-  useStore.getState().applyProfile({ ...useStore.getState().user, coins: reward.remainingCoins });
+  const reward = await api<SignedReward | RewardInReview>('/api/rewards/sign', { userId: storage.get('userId'), amount });
+  useStore.getState().setCredits(reward.remainingCoins);
   return reward;
 }

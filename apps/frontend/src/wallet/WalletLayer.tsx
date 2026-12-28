@@ -3,6 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { useConnection, useDisconnect, useSignMessage, WagmiProvider } from 'wagmi';
 import { linkWallet } from '../lib/session';
 import { useStore } from '../store/useStore';
+import { withAccess } from './access';
 import { queryClient, wagmiConfig } from './config';
 import ProvenanceWalletModal from './ProvenanceWalletModal';
 import { useWallet } from './walletStore';
@@ -34,7 +35,7 @@ function WalletLink() {
   const link = useCallback(async () => {
     if (!address) return;
     useWallet.setState({ linking: true, linkError: null });
-    const linkError = await linkWallet(address, (message) => signMessage({ message }));
+    const linkError = await linkWallet(address, (message) => withAccess(() => signMessage({ message })));
     useWallet.setState({ linking: false, linkError });
   }, [address, signMessage]);
 

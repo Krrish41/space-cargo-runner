@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getGameConfig } from '../lib/config';
+import { CONFIG_DEFAULTS, getGameConfig } from '../lib/config';
 import { publicIdOf } from '../lib/players';
 import { prisma } from '../lib/prisma';
 
@@ -9,7 +9,9 @@ export const boardRouter = Router();
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 boardRouter.get('/config', async (_req, res) => {
-  res.json({ success: true, config: await getGameConfig() });
+  // The payout limits stay out of this answer, so nobody can aim just below them.
+  const { instantPayoutPilot: _pilot, instantPayoutTotal: _total, ...config } = await getGameConfig().catch(() => CONFIG_DEFAULTS);
+  res.json({ success: true, config });
 });
 
 boardRouter.get('/leaderboard', async (req, res) => {

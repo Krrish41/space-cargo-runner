@@ -3,7 +3,7 @@ import type {
   AdminUserRow,
   AdminSessionRow,
   AdminClaimRow,
-  GameConfig,
+  AdminConfig,
 } from 'shared';
 
 import { BACKEND_URL } from '../lib/config';
@@ -53,7 +53,7 @@ export const adminApi = {
       `/users?q=${encodeURIComponent(q)}&take=${take}&skip=${skip}`
     ),
 
-  updateUser: (id: string, patch: Partial<AdminUserRow>) =>
+  updateUser: (id: string, patch: Partial<AdminUserRow> & { coinsBefore?: number }) =>
     request<{ success: boolean }>(`/users/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
@@ -85,10 +85,10 @@ export const adminApi = {
       body: JSON.stringify({ status }),
     }),
 
-  getConfig: () => request<{ config: GameConfig }>('/config'),
+  getConfig: () => request<{ config: AdminConfig }>('/config'),
 
-  updateConfig: (patch: Partial<GameConfig>) =>
-    request<{ success: boolean; config: GameConfig }>('/config', {
+  updateConfig: (patch: Partial<AdminConfig>) =>
+    request<{ success: boolean; config: AdminConfig }>('/config', {
       method: 'PUT',
       body: JSON.stringify(patch),
     }),

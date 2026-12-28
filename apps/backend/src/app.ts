@@ -20,6 +20,8 @@ export function createServer() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(cors({ maxAge: 86_400 }));
+  // Only the steering log of a long run is larger than a few hundred bytes.
+  app.use('/api/user/sync', express.json({ limit: '300kb' }));
   app.use(express.json({ limit: '20kb' }));
 
   app.get('/api/health', (_req, res) => {
@@ -29,6 +31,9 @@ export function createServer() {
   app.use('/api/admin/login', rateLimit({ max: 10, windowMs: 15 * MINUTE }));
   app.use('/api/admin', adminRouter);
 
+  // Counted apart, so reading the leaderboard never stops anybody from saving a run.
+  const boardLimit = rateLimit({ max: 120, windowMs: MINUTE });
+  for (const path of ['/api/config', '/api/leaderboard', '/api/feed']) app.use(path, boardLimit);
   app.use('/api', boardRouter);
 
   const playerLimit = rateLimit({ max: 120, windowMs: MINUTE });

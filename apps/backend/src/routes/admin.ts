@@ -1,7 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { Request, Response, Router } from 'express';
 import { isAdminConfigured, issueToken, requireAdmin, verifyAdminPassword } from '../lib/adminAuth';
-import { readClaimNonce } from '../lib/chain';
 import { getGameConfig, updateGameConfig } from '../lib/config';
 import { cleanUsername } from '../lib/players';
 import { prisma } from '../lib/prisma';
@@ -16,8 +15,8 @@ const pageOf = (req: Request, max: number) => ({
 });
 
 // ---- Anti-cheat heuristic ------------------------------------------------
-// Flags runs whose numbers the game cannot produce. New runs are also checked on
-// the way in (lib/runs.ts); this mainly catches rows saved before that existed.
+// Flags runs whose numbers the game cannot produce. Every new run is played again by
+// the server (lib/runs.ts), so this only finds rows saved before that existed.
 function inspectSession(s: { distance: number; coinsEarned: number; cargoCollected: number }): {
   suspicious: boolean;
   reason?: string;
@@ -149,7 +148,7 @@ router.get('/users', async (req: Request, res: Response): Promise<void> => {
         ...pageOf(req, 100),
         select: {
           id: true, username: true, walletAddress: true, coins: true,
-          xp: true, highScore: true, role: true, banned: true, createdAt: true,
+          xp: true, highScore: true, role: true, banned: true, reviewClaims: true, createdAt: true,
           _count: { select: { sessions: true } },
         },
       }),
@@ -163,16 +162,22 @@ router.get('/users', async (req: Request, res: Response): Promise<void> => {
   }
 });
 
-/** PATCH /api/admin/users/:id  { coins?, xp?, highScore?, role?, banned?, username? } */
+/**
+ * PATCH /api/admin/users/:id  { coins?, coinsBefore?, xp?, highScore?, role?, banned?, reviewClaims?, username? }
+ *
+ * With `coinsBefore` the credits change only if they still have that value. The pilot may
+ * have withdrawn or earned some since the admin opened the page.
+ */
 router.patch('/users/:id', async (req: Request, res: Response): Promise<void> => {
   try {
-    const { coins, xp, highScore, role, banned, username } = req.body || {};
-    const data: Prisma.UserUpdateInput = {};
+    const { coins, coinsBefore, xp, highScore, role, banned, reviewClaims, username } = req.body || {};
+    const data: Prisma.UserUpdateManyMutationInput = {};
     if (coins !== undefined && Number.isFinite(Number(coins))) data.coins = Math.max(0, Math.floor(Number(coins)));
     if (xp !== undefined && Number.isFinite(Number(xp))) data.xp = Math.max(0, Math.floor(Number(xp)));
     if (highScore !== undefined && Number.isFinite(Number(highScore))) data.highScore = Math.max(0, Math.floor(Number(highScore)));
     if (role === 'player' || role === 'admin') data.role = role;
     if (typeof banned === 'boolean') data.banned = banned;
+    if (typeof reviewClaims === 'boolean') data.reviewClaims = reviewClaims;
     if (username !== undefined) {
       const name = cleanUsername(username);
       if (!name) {
@@ -183,7 +188,18 @@ router.patch('/users/:id', async (req: Request, res: Response): Promise<void> =>
       data.usernameLowercase = name.toLowerCase();
     }
 
-    const user = await prisma.user.update({ where: { id: String(req.params.id) }, data, include: { ship: true } });
+    const id = String(req.params.id);
+    const expected = data.coins !== undefined && Number.isInteger(coinsBefore) ? { coins: coinsBefore } : {};
+    const { count } = await prisma.user.updateMany({ where: { id, ...expected }, data });
+    const user = await prisma.user.findUnique({ where: { id }, include: { ship: true } });
+    if (!user) {
+      res.status(404).json({ error: 'Pilot not found' });
+      return;
+    }
+    if (count === 0) {
+      res.status(409).json({ error: `The credits have changed to ${user.coins} in the meantime. Nothing was saved. Close this and try again.` });
+      return;
+    }
     res.json({ success: true, user });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
@@ -211,6 +227,11 @@ router.post('/users/:id/ban', async (req: Request, res: Response): Promise<void>
 router.delete('/users/:id', async (req: Request, res: Response): Promise<void> => {
   const id = String(req.params.id);
   try {
+    // Their claims count for the daily limit, and unused signatures stay valid whatever is deleted here.
+    if (await prisma.rewardClaim.count({ where: { userId: id, signature: { not: '' } } })) {
+      res.status(409).json({ error: 'This pilot has signed withdrawals, which must stay on record. Ban the pilot instead.' });
+      return;
+    }
     await prisma.$transaction([
       prisma.gameSession.deleteMany({ where: { userId: id } }),
       prisma.rewardClaim.deleteMany({ where: { userId: id } }),
@@ -286,7 +307,7 @@ router.get('/claims', async (req: Request, res: Response): Promise<void> => {
       claims: rows.map((c) => ({
         id: c.id, userId: c.userId, username: c.user.username,
         walletAddress: c.walletAddress, amount: c.amount, nonce: c.nonce,
-        status: c.status, claimed: c.claimed, createdAt: c.createdAt,
+        status: c.status, claimed: c.claimed, signed: c.signature !== '', note: c.note, createdAt: c.createdAt,
       })),
     });
   } catch (error) {
@@ -295,7 +316,12 @@ router.get('/claims', async (req: Request, res: Response): Promise<void> => {
   }
 });
 
-/** POST /api/admin/claims/:id/moderate { status: 'approved' | 'rejected' } */
+/**
+ * POST /api/admin/claims/:id/moderate { status: 'approved' | 'rejected' }
+ *
+ * Approving lets the pilot fetch the signature. Rejecting gives the credits back, and is
+ * possible only before that: once signed, the contract accepts the claim at any time.
+ */
 router.post('/claims/:id/moderate', async (req: Request, res: Response): Promise<void> => {
   try {
     const status = req.body?.status;
@@ -313,44 +339,28 @@ router.post('/claims/:id/moderate', async (req: Request, res: Response): Promise
       res.json({ success: true, status });
       return;
     }
-    if (claim.status === 'rejected') {
-      // Its credits went back to the pilot, who can simply withdraw again.
-      res.status(409).json({ error: 'This claim was already refunded, so it cannot be approved again.' });
-      return;
-    }
-    if (status === 'approved') {
-      await prisma.rewardClaim.update({ where: { id: claim.id }, data: { status } });
-      res.json({ success: true, status });
-      return;
-    }
 
-    // Rejecting refunds the credits. The contract is the only one that knows
-    // whether the tokens were already minted, so ask it first.
-    let used = claim.claimed;
-    if (!used) {
-      try {
-        used = (await readClaimNonce(claim.walletAddress)) > claim.nonce;
-      } catch (error) {
-        console.error('Claim nonce lookup failed:', error);
-        res.status(502).json({ error: 'Could not check the claim on-chain, so nothing was changed. Try again.' });
-        return;
+    // Each update carries its condition, so a signature handed out in the same moment wins.
+    const changed = await prisma.$transaction(async (tx) => {
+      if (status === 'approved') {
+        const { count } = await tx.rewardClaim.updateMany({ where: { id: claim.id, status: 'pending' }, data: { status } });
+        return count === 1;
       }
-    }
-    if (used) {
-      await prisma.rewardClaim.update({ where: { id: claim.id }, data: { claimed: true } });
-      res.status(409).json({ error: 'These tokens were already claimed on-chain, so the credits cannot be refunded.' });
-      return;
-    }
-
-    await prisma.$transaction(async (tx) => {
-      const changed = await tx.rewardClaim.updateMany({
-        where: { id: claim.id, status: { not: 'rejected' } },
+      const { count } = await tx.rewardClaim.updateMany({
+        where: { id: claim.id, status: { not: 'rejected' }, signature: '' },
         data: { status },
       });
-      if (changed.count === 1) {
-        await tx.user.update({ where: { id: claim.userId }, data: { coins: { increment: claim.amount } } });
-      }
+      if (count === 1) await tx.user.update({ where: { id: claim.userId }, data: { coins: { increment: claim.amount } } });
+      return count === 1;
     });
+    if (!changed) {
+      res.status(409).json({
+        error: status === 'approved'
+          ? 'This claim was already refunded, so it cannot be approved again.'
+          : 'This claim is already signed. The pilot can use it at any time, so the credits cannot be given back.',
+      });
+      return;
+    }
     res.json({ success: true, status });
   } catch (error) {
     console.error('Admin claim moderate error:', error);
@@ -363,7 +373,11 @@ router.post('/claims/:id/moderate', async (req: Request, res: Response): Promise
 // =========================================================================
 
 router.get('/config', async (_req: Request, res: Response): Promise<void> => {
-  res.json({ config: await getGameConfig() });
+  try {
+    res.json({ config: await getGameConfig() });
+  } catch {
+    res.status(500).json({ error: 'Failed to load the settings' });
+  }
 });
 
 router.put('/config', async (req: Request, res: Response): Promise<void> => {
