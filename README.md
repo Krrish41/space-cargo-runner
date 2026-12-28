@@ -15,7 +15,9 @@
 - **Power-Ups**: Trigger Shields, Magnets, Double Score multipliers, and Slow-Motion temporal shifts.
 - **Progression**: Earn achievements, complete missions, and unlock unique ship skins in the Hangar.
 - **Competitive Edge**: Real-time Leaderboard and live comms feed (when the backend is connected).
-- **Admin Mission Control**: An integrated admin panel to manage users, ban bad actors, monitor game sessions, track reward claims, and tune game economy variables live.
+- **Admin Mission Control**: An integrated admin panel to manage users, ban bad actors, monitor game sessions, approve large withdrawals, and tune game economy variables live.
+- **Fair Play**: The server plays every run again from the recorded steering, so made-up scores do not count.
+- **Offline**: After the first visit the game also starts without a connection.
 
 ---
 
@@ -26,7 +28,7 @@ This project uses a monorepo structure containing both the frontend client and t
 ```
 apps/frontend      React + Vite UI, Phaser game scene, Zustand store, Admin Panel
 apps/backend       Express + Socket.io API, Prisma persistence, PostgreSQL
-packages/shared    Shared TypeScript types and score formula
+packages/shared    Rules of a run, score formula, and shared TypeScript types
 packages/contracts Reward token contract (Hardhat)
 e2e                Browser tests (Playwright)
 docs               Architecture, testing, game design, and product writeup
@@ -105,13 +107,13 @@ npm run preview:frontend
 
 ### Playability without a Backend
 
-The hosted server sleeps when nobody plays and needs about a minute to wake up. You do not have to wait for it: start a run at once. Finished runs are kept in your browser and sent when the server answers. Until then, the leaderboard shows that it cannot be loaded.
+The hosted server sleeps when nobody plays and needs about a minute to wake up. You do not have to wait for it: start a run at once. Finished runs are kept in your browser and sent when the server answers. That works for 10 runs in a row; after that you fly practice runs without credits. Until then, the leaderboard shows that it cannot be loaded.
 
 ---
 
 ## Web3 Notes (Optional)
 
-Wallet connection is optional and primarily used for withdrawing in-game credits as tokens on the SecureChain network. Guest mode is the default path and is enough to play immediately. Linking a wallet asks for a signature, which is free and sends no transaction.
+Wallet connection is optional and primarily used for withdrawing in-game credits as tokens on the SecureChain network. Guest mode is the default path and is enough to play immediately. Linking a wallet asks for a signature, which is free and sends no transaction. The first withdrawals of new pilots and large ones are checked by the admin before they are paid out.
 
 **SecureChain Network Details:**
 ```

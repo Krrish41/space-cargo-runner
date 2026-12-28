@@ -1,5 +1,34 @@
 # Space Cargo Runner: Release Notes
 
+## Next release
+
+### Faster
+
+- The first visit downloads 0.5 MB instead of 0.7 MB, and the game is ready about 30% sooner.
+- The HUD needs a quarter of the layout work during a run.
+- A second visit starts from the browser's own copy, also without a connection.
+
+### Safer
+
+- The server plays every run again from the recorded steering. Made-up runs give nothing.
+- Pilots are recognised by a secret key in the browser. The old pilot ids, which used to be public, open nothing any more.
+- Withdrawals are signed only after approval. Small ones of pilots older than a day are approved at once, the rest wait in the admin panel. The two daily limits are under Settings.
+- Changing the wallet during a withdrawal could pay the same credits out once per wallet.
+- Saving a pilot in the admin panel could give back credits that had just been withdrawn.
+- Limits per visitor counted everybody behind Render's proxy as one.
+
+### Fixed
+
+- New MetaMask users could not link a wallet: MetaMask refused the signature on a network it had just added.
+- A withdrawal failed if the wallet was on another network. It now asks to change it.
+- On a phone, linking a wallet that already has a pilot left guest progress behind without asking.
+
+### For the update
+
+- The Render build adds the tables `PilotKey` and `RunTicket` and new columns. Nothing is deleted.
+- Pages that are still open have to be reloaded. Runs of the old version that are not sent yet are lost.
+- Look at Claims in the admin panel now and then: new pilots and large withdrawals wait there.
+
 ## 28 December 2026
 
 ### Faster

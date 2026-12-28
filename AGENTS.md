@@ -16,9 +16,11 @@ Run `npm run typecheck`, `npm run lint`, and `npm test`. After a change in `pack
 ## Rules
 
 - Other projects run on this PC at the same time. Use only the ports in `docs/testing.md`, and stop only containers named `space-cargo-runner-*`.
-- The pilot `id` is a secret. Public answers contain `publicId`.
+- The browser's key is the password of a pilot. The pilot `id` proves nothing, but public answers still contain only `publicId`.
+- The rules of a run are in `packages/shared/src/sim.ts`. After a change, raise `RULES_VERSION` and copy the file to `apps/backend/src/lib/sim.ts`. No clock, `Math.random`, or `Math.sin` in it: browser and server must get the same result.
 - A change to the score formula or the wallet message goes into both copies: `packages/shared/src/scoring.ts` and `apps/backend/src/lib`.
-- A change to speed, spawn rate, or credits in `MainScene.ts` also needs new limits in `apps/backend/src/lib/runs.ts`. Otherwise the server refuses honest runs.
+- A new part of Phaser must be added to `apps/frontend/phaser-lite.js`, or the published game breaks while development works.
+- Never sign a withdrawal for a second wallet, and never give credits back once it is signed. Signatures cannot be taken back.
 - The backend must not import from `packages/shared`. Render builds its folder alone.
 - Keep `@openzeppelin/contracts` at 5.0.0. The deployed contract was built with it, and newer versions do not compile for its EVM version.
 - Never put `--accept-data-loss` back into the backend build.
