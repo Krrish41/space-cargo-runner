@@ -17,9 +17,9 @@ Space Cargo Runner is an endless space-courier survival game. The player pilots 
 
 ## Controls
 
-- Left/right arrow keys steer the ship.
+- Left/right arrow keys or A and D steer the ship.
 - Pointer and touch input steer by screen side.
-- `P` or `Space` toggles pause.
+- `P`, `Space`, or `Escape` toggles pause. Leaving the tab pauses too.
 - On-screen buttons control pause, sound, and music.
 
 ## Core Loop
@@ -80,14 +80,12 @@ The score model rewards both survival and active collection.
 
 The HUD prioritizes readability during fast motion:
 
-- Hull Integrity bar.
-- Fuel Core Dissipation bar.
-- Pilot Rank XP bar.
+- Hull bar.
+- Fuel bar.
+- Pilot rank bar.
 - Distance.
 - Credits.
 - Score.
-- Time survived.
-- Cargo count.
 - Active power-up timer.
 - Pause/sound/music controls.
 
@@ -101,7 +99,7 @@ The Game Over screen is a performance recap:
 - Time.
 - Cargo.
 - Credits.
-- New achievement unlocks.
+- New achievements, skins, and mission rewards.
 
 ## Meta Progression
 
@@ -132,6 +130,7 @@ Ship skins create lightweight replay goals:
 - Standard Courier: default.
 - Pulse Runner: reach 500m.
 - Aureate Hauler: collect 10 cargo in one run.
+- Void Ace: survive 90 seconds.
 
 ## Audio and Visual Feedback
 

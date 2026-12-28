@@ -28,7 +28,7 @@ npm run dev
 Local URL:
 
 ```text
-http://localhost:5173/space-cargo-runner/
+http://localhost:5190/space-cargo-runner/
 ```
 
 ## Build

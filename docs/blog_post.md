@@ -51,7 +51,7 @@ GitHub Actions builds `apps/frontend/dist` and deploys it with the Pages artifac
 
 ## Offline Fallback Keeps the Game Playable
 
-The backend powers identity, upgrades, leaderboard persistence, and live comms. But the player should never be blocked by a sleeping server. If API calls fail, the frontend creates an offline pilot and uses fallback leaderboard data.
+The backend powers identity, upgrades, leaderboard persistence, and live comms. But the player should never be blocked by a sleeping server. If API calls fail, the game starts anyway, keeps finished runs in the browser, and sends them when the server is back.
 
 Local browser storage keeps:
 

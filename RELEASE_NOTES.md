@@ -1,8 +1,51 @@
-# Space Cargo Runner — Release Notes & Handoff
+# Space Cargo Runner: Release Notes
 
-The game is ready for production deployment. All 22 release-hardening items and the admin suite have been completed, verified, and pushed to the repository.
+## 28 December 2026
 
-## QA & Verification Checklist
+### Faster
+
+- The first visit downloads 0.7 MB instead of 17 MB. On a 10 Mbit/s connection the game is ready in about 3 seconds instead of 16.
+- Phaser, the wallet code, and the admin panel load only when they are needed.
+- The game no longer waits for the server. Runs played while it wakes up are kept and sent later.
+
+### Fixed in the game
+
+- Picking up a shield right after a hit could make the ship invincible for the rest of the run.
+- Hitboxes of power-ups and data caches were about 20 pixels off.
+- Time kept counting during a pause.
+- The ship filled the screen after a crash, and left the screen when the window was resized.
+- Pilot names could not contain a space.
+- On a 1440 x 900 screen, three menu buttons were cut off.
+- The manual described wrong damage and wrong power-up times.
+
+### Fixed on the server
+
+- Each run was credited twice.
+- A failed upgrade gave credits instead of taking them.
+- The leaderboard and the live feed exposed the secret id of every pilot. With it, anyone could act as that pilot.
+- Anyone could link a wallet they did not own. Linking now needs a signature.
+- Score, XP, and rewards were taken from the browser without a check.
+- A failed withdrawal could take the credits and give nothing back.
+- The build could delete columns with data in the live database.
+
+### Removed
+
+- Telegram login, which nothing used and which accepted any name without a check.
+
+### New
+
+- Unit, API, and browser tests. They run before each deploy.
+- A and D steer the ship, Escape pauses, and leaving the tab pauses the run.
+
+### For the update
+
+`GameSession` has a new column, `score`. The Render build adds it.
+
+---
+
+## July 2026: admin panel and release hardening
+
+### QA & Verification Checklist
 
 | Phase | Description | Status | Verification Method |
 |-------|-------------|--------|---------------------|
@@ -29,11 +72,9 @@ The game is ready for production deployment. All 22 release-hardening items and 
 
 ## Deploy Runbook
 
-To deploy the updated game and backend, follow these steps:
-
 ### 1. Frontend (GitHub Pages)
 - Push changes to the `main` branch.
-- The existing `.github/workflows/deploy.yml` will automatically build the Vite app and deploy to GitHub Pages.
+- `.github/workflows/deploy.yml` runs all tests, builds the Vite app, and deploys to GitHub Pages.
 
 ### 2. Backend (Render / Production Environment)
 Ensure the following environment variables are set in your production host (e.g., Render):
@@ -44,10 +85,11 @@ Ensure the following environment variables are set in your production host (e.g.
 - `GAME_SERVER_PRIVATE_KEY`: Private key of the server wallet (must match `GAME_SERVER_ROLE`).
 - `CHAIN_ID`: 34 (SecureChain Mainnet).
 - `RPC_URL`: `https://mainnet-rpc.scai.network`.
-- `VITE_BACKEND_URL`: URL of the deployed backend.
+
+`VITE_BACKEND_URL`, the URL of the deployed backend, belongs to the frontend build and is set in `deploy.yml`.
 
 ### 3. Database Migration
-Run the Prisma push command against your production database to apply the new Admin tables and configurations:
+The backend build (`npm run build`) runs `prisma db push`, so new tables and columns are added by the deploy. It stops if a change would delete data. To run it by hand:
 ```bash
 cd apps/backend
 npx prisma db push

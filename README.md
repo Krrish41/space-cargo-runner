@@ -11,7 +11,7 @@
 ## Features
 
 - **High-Octane Gameplay**: Fast lateral ship controls with keyboard, pointer, or touch input. Dodge asteroids, mines, and space debris.
-- **Upgrades & Economy**: Collect cargo and data caches. Upgrade your hull, fuel capacity, shield, and magnet pulling power in the Shop.
+- **Upgrades & Economy**: Collect cargo and data caches. Upgrade your hull and fuel tank in the Shop.
 - **Power-Ups**: Trigger Shields, Magnets, Double Score multipliers, and Slow-Motion temporal shifts.
 - **Progression**: Earn achievements, complete missions, and unlock unique ship skins in the Hangar.
 - **Competitive Edge**: Real-time Leaderboard and live comms feed (when the backend is connected).
@@ -25,10 +25,12 @@ This project uses a monorepo structure containing both the frontend client and t
 
 ```
 apps/frontend      React + Vite UI, Phaser game scene, Zustand store, Admin Panel
-apps/backend       Express + Socket.io API, Prisma persistence, SQLite/PostgreSQL
-packages/shared    Shared TypeScript types (models, socket payloads)
-docs               Architecture, game design, and product writeup
-.github/workflows  GitHub Pages deployment workflow
+apps/backend       Express + Socket.io API, Prisma persistence, PostgreSQL
+packages/shared    Shared TypeScript types and score formula
+packages/contracts Reward token contract (Hardhat)
+e2e                Browser tests (Playwright)
+docs               Architecture, testing, game design, and product writeup
+.github/workflows  Tests and GitHub Pages deployment
 ```
 
 ---
@@ -37,79 +39,50 @@ docs               Architecture, game design, and product writeup
 
 ### Prerequisites
 
-- Node.js (v18 or newer recommended)
-- npm or yarn
+- Node.js 22 or newer
+- PostgreSQL, only if you run the backend
 
-### Install Dependencies
+### Frontend only
 
-From the root of the repository, run:
+The game is playable without a backend, so this is the quickest start:
 
 ```bash
 npm install
+npm run dev:frontend
 ```
 
-### Setting up the Backend (Database & Server)
+Open `http://localhost:5190/space-cargo-runner/`.
 
-The backend handles player persistence, economy validation, leaderboards, and the admin panel. By default, Prisma can run on a local PostgreSQL or SQLite database.
+### With the backend
 
-1. Navigate to the backend directory:
+1. Copy `apps/backend/.env.example` to `apps/backend/.env` and set `DATABASE_URL` to your PostgreSQL database.
+2. Create the tables:
    ```bash
    cd apps/backend
-   ```
-2. Create a `.env` file in `apps/backend/` and configure your database URL. For a local PostgreSQL instance:
-   ```env
-   DATABASE_URL="postgresql://postgres:password@localhost:5432/space_cargo_runner?schema=public"
-   PORT=3001
-   ```
-3. Initialize the database schema:
-   ```bash
    npx prisma db push
    ```
-4. Generate the Prisma Client:
+3. Back in the root folder, start the server on `http://localhost:3001`:
    ```bash
-   npx prisma generate
+   npm run dev:backend
    ```
-5. Start the backend development server:
-   ```bash
-   npm run dev
-   ```
-   *The server will start on `http://localhost:3001`.*
 
-### Setting up the Frontend
+On `localhost` the frontend uses that address by itself. For another address, set `VITE_BACKEND_URL` in `apps/frontend/.env`.
 
-With the backend running, open a new terminal window.
+### Tests
 
-1. Navigate to the frontend directory:
-   ```bash
-   cd apps/frontend
-   ```
-2. Create a `.env` file in `apps/frontend/` and configure the backend connection URL:
-   ```env
-   VITE_BACKEND_URL="http://localhost:3001"
-   ```
-3. Start the Vite development server:
-   ```bash
-   npm run dev
-   ```
-4. Open the game in your browser at `http://localhost:5173/space-cargo-runner/`
+```bash
+npm test
+```
+
+This needs Docker and an installed Edge or Chrome. See [docs/testing.md](docs/testing.md) for the single test suites and the ports they use.
 
 ---
 
-## Setting up the Admin Panel
+## Admin Panel
 
-The game includes a highly detailed **Mission Control (Admin Panel)** accessible at `/space-cargo-runner/admin` (e.g., `http://localhost:5173/space-cargo-runner/admin`).
+The admin panel is at `#/admin`, for example `http://localhost:5190/space-cargo-runner/#/admin`.
 
-To access the admin panel, your player account must have the `admin` role in the database.
-
-### How to promote your account to Admin:
-
-1. **Play the game once**: Open the frontend, enter a pilot name (e.g., `Krrish`), and start a run. This registers your user profile in the database.
-2. **Run the Admin Setup Script**: Open a terminal, navigate to the backend, and use the included promotion script.
-   ```bash
-   cd apps/backend
-   npm run make-admin Krrish
-   ```
-3. **Log in**: Navigate to the admin route in your browser. Since you are logged into the game locally as `Krrish`, the admin panel will authenticate you automatically and grant you access.
+Set `ADMIN_PASSWORD` and `ADMIN_TOKEN_SECRET` in the environment of the backend, then log in with that password. Without them the panel stays closed.
 
 ---
 
@@ -128,17 +101,17 @@ To preview the production build:
 npm run preview:frontend
 ```
 
-**GitHub Actions**: A CI/CD workflow is included in `.github/workflows/`. It automatically installs dependencies, builds the frontend, and deploys the `apps/frontend/dist` folder to GitHub Pages on every push to the `main` branch.
+**GitHub Actions**: A CI/CD workflow is included in `.github/workflows/`. On every push to the `main` branch it runs all tests, builds the frontend, and deploys the `apps/frontend/dist` folder to GitHub Pages. A failing test stops the deploy.
 
 ### Playability without a Backend
 
-The frontend is built with graceful fallbacks. If the backend is unavailable or not configured (`VITE_BACKEND_URL` is empty), the game remains fully playable. It will fall back to an offline guest profile and use mock data for the leaderboards, ensuring the core arcade loop is never interrupted.
+The hosted server sleeps when nobody plays and needs about a minute to wake up. You do not have to wait for it: start a run at once. Finished runs are kept in your browser and sent when the server answers. Until then, the leaderboard shows that it cannot be loaded.
 
 ---
 
 ## Web3 Notes (Optional)
 
-Wallet connection is optional and primarily used for withdrawing in-game credits as tokens on the SecureChain network. Guest mode is the default path and is enough to play immediately.
+Wallet connection is optional and primarily used for withdrawing in-game credits as tokens on the SecureChain network. Guest mode is the default path and is enough to play immediately. Linking a wallet asks for a signature, which is free and sends no transaction.
 
 **SecureChain Network Details:**
 ```
