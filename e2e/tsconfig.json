@@ -1,0 +1,20 @@
+{
+  "extends": "../apps/frontend/tsconfig.app.json",
+  "compilerOptions": {
+    "types": [
+      "node",
+      "vite/client"
+    ],
+    "allowJs": true,
+    "tsBuildInfoFile": "../node_modules/.tmp/e2e.tsbuildinfo",
+    "paths": {
+      "shared": [
+        "../packages/shared/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "*.ts",
+    "../playwright.config.ts"
+  ]
+}

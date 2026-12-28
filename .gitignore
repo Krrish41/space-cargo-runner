@@ -5,6 +5,9 @@ node_modules/
 
 # testing
 coverage/
+test-results/
+playwright-report/
+dist-e2e/
 
 # production
 dist/
