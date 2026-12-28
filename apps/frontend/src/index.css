@@ -1,20 +1,66 @@
+/* Shared by the game and the admin panel. */
 :root {
+  --primary: #00ffcc;
+  --secondary: #ff00ff;
   --text-light: #ffffff;
+  --text-muted: #8899b5;
+  --gold: #ffd166;
+  --danger: #ff3366;
+  --mono: 'Courier New', Courier, monospace;
 }
 
-html, body {
+* {
+  box-sizing: border-box;
+  font-family: 'Orbitron', sans-serif;
+}
+
+html,
+body {
   margin: 0;
   padding: 0;
   width: 100vw;
   height: 100svh;
   overflow: hidden;
   background-color: #000;
+  color: var(--text-light);
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
 }
 
+input {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 #root {
   width: 100vw;
   height: 100svh;
+}
+
+button {
+  margin: 10px;
+  min-width: 200px;
+  padding: 12px 24px;
+  border: 2px solid var(--primary);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--primary);
+  font-size: 1.2rem;
+  font-weight: bold;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.2s ease-in-out;
+}
+
+button:hover {
+  background: var(--primary);
+  color: #000;
+  box-shadow: 0 0 15px var(--primary);
+  transform: scale(1.05);
+}
+
+:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }

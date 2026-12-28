@@ -1,0 +1,126 @@
+import { useState } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { ArrowDownToLine } from 'lucide-react';
+import { formatEther } from 'viem';
+import { useConnection, useReadContract, useWaitForTransactionReceipt, useWriteContract, WagmiContext } from 'wagmi';
+import { CONTRACT_ADDRESS, SPACE_CARGO_TOKEN_ABI } from '../contracts/SpaceCargoToken';
+import { requestReward } from '../lib/session';
+import { useStore } from '../store/useStore';
+import { queryClient, secureChain, wagmiConfig } from './config';
+
+export default function WithdrawForm() {
+  return (
+    // Only the context: WalletLayer has the WagmiProvider, and a second one would drop the connection.
+    <WagmiContext.Provider value={wagmiConfig}>
+      <QueryClientProvider client={queryClient}>
+        <Form />
+      </QueryClientProvider>
+    </WagmiContext.Provider>
+  );
+}
+
+/** Wallet errors are pages long. Show the first line, and plain words when the player said no. */
+function explain(error: unknown): string {
+  const { shortMessage, message } = (error ?? {}) as { shortMessage?: string; message?: string };
+  const text = shortMessage || message || 'The transaction failed.';
+  if (/rejected|denied/i.test(text)) return 'You cancelled the transaction. Press Withdraw to finish it; no more credits are taken.';
+  return text.split('\n')[0];
+}
+
+function Form() {
+  const { address } = useConnection();
+  const credits = useStore((state) => state.user.coins);
+  const minimum = useStore((state) => state.gameConfig.minClaimAmount);
+  const [amount, setAmount] = useState('');
+  const [step, setStep] = useState<'idle' | 'preparing' | 'wallet'>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  const { mutateAsync: writeContract, data: hash, reset } = useWriteContract();
+  const receipt = useWaitForTransactionReceipt({ hash, chainId: secureChain.id });
+  const balance = useReadContract({
+    address: CONTRACT_ADDRESS,
+    abi: SPACE_CARGO_TOKEN_ABI,
+    functionName: 'balanceOf',
+    args: address ? [address] : undefined,
+    chainId: secureChain.id,
+    // Read again once a claim has gone through.
+    scopeKey: receipt.isSuccess ? hash : 'initial',
+    query: { enabled: Boolean(address) },
+  });
+
+  const value = Number(amount);
+  const valid = Number.isInteger(value) && value >= minimum && value <= credits;
+  const confirming = Boolean(hash) && receipt.isLoading;
+  const busy = step !== 'idle' || confirming;
+
+  const withdraw = async () => {
+    setError(null);
+    setNote(null);
+    reset();
+    try {
+      setStep('preparing');
+      const reward = await requestReward(value);
+      if (reward.reissued) setNote(`Finishing your earlier withdrawal of ${reward.amount} credits first.`);
+      setStep('wallet');
+      await writeContract({
+        address: CONTRACT_ADDRESS,
+        abi: SPACE_CARGO_TOKEN_ABI,
+        functionName: 'claimReward',
+        args: [BigInt(reward.tokenAmount), BigInt(reward.nonce), reward.signature as `0x${string}`],
+        chainId: secureChain.id,
+      });
+      setAmount('');
+    } catch (reason) {
+      setError(explain(reason));
+    } finally {
+      setStep('idle');
+    }
+  };
+
+  const label = step === 'preparing' ? 'Preparing...' : step === 'wallet' ? 'Check wallet...' : confirming ? 'Confirming...' : 'WITHDRAW';
+
+  return (
+    <div className="withdraw-box">
+      <div className="withdraw-heading">
+        <div>
+          <span className="withdraw-title">WITHDRAW TO WALLET</span>
+          <span className="withdraw-subtitle">Turn credits into SCR tokens on SecureChain</span>
+        </div>
+        <ArrowDownToLine size={28} color="#ffd166" />
+      </div>
+
+      {balance.data !== undefined && (
+        <div className="withdraw-balance">ON-CHAIN BALANCE: {Math.floor(Number(formatEther(balance.data)))} SCR</div>
+      )}
+
+      <form
+        className="withdraw-row"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (valid && !busy) void withdraw();
+        }}
+      >
+        <input
+          type="number"
+          inputMode="numeric"
+          aria-label="Credits to withdraw"
+          placeholder={`Amount (min ${minimum})`}
+          value={amount}
+          onChange={(event) => setAmount(event.target.value)}
+          min={minimum}
+          max={credits}
+        />
+        <button type="submit" className="physical-btn withdraw-btn" disabled={!valid || busy}>{label}</button>
+      </form>
+
+      <div role="status">
+        {credits < minimum && <p className="notice">You need at least {minimum} credits to withdraw.</p>}
+        {note && <p className="notice">{note}</p>}
+        {error && <p className="notice notice-error">{error}</p>}
+        {receipt.isError && <p className="notice notice-error">The transaction failed on-chain. Press Withdraw to try again; no more credits are taken.</p>}
+        {receipt.isSuccess && <p className="notice notice-ok">Tokens claimed. Check your wallet.</p>}
+      </div>
+    </div>
+  );
+}

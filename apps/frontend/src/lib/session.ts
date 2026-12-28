@@ -1,0 +1,200 @@
+import { DEFAULT_GAME_CONFIG, walletLinkMessage } from 'shared';
+import type { FeedItem, GameConfig, LeaderboardEntry, LeaderboardPeriod, PilotProfile, ShipLevels } from 'shared';
+import { useStore } from '../store/useStore';
+import { api, ApiError } from './api';
+import { BACKEND_URL } from './config';
+import { runQueue } from './runQueue';
+import { storage } from './storage';
+
+/**
+ * Everything that talks to the server.
+ *
+ * The free server sleeps when nobody plays and needs about a minute to wake up.
+ * So nothing here blocks the game: the player starts at once with the profile from
+ * the last visit, and finished runs wait in the run queue until they are accepted.
+ */
+
+type ServerPilot = PilotProfile & { ship: ShipLevels | null };
+
+const RETRY_SECONDS = [5, 10, 20, 40, 60];
+
+let started = false;
+let attempt = 0;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+let connecting: Promise<void> | null = null;
+let flushing: Promise<void> | null = null;
+
+function applyServerPilot(pilot: ServerPilot): void {
+  const { ship, ...user } = pilot;
+  storage.set('userId', user.id);
+  useStore.getState().applyProfile(user, ship ? { shieldLevel: ship.shieldLevel, fuelLevel: ship.fuelLevel } : undefined);
+}
+
+export function startSession(): void {
+  if (started) return;
+  started = true;
+  window.addEventListener('online', () => void connect());
+  // A finished run is sent straight away when the server is up.
+  useStore.subscribe((state, previous) => {
+    if (state.lastRun && state.lastRun !== previous.lastRun) void flushRuns();
+  });
+  void connect();
+}
+
+/** Signs in and catches up. Tries again by itself until it works. */
+export function connect(): Promise<void> {
+  connecting ??= signIn().finally(() => {
+    connecting = null;
+  });
+  return connecting;
+}
+
+async function signIn(): Promise<void> {
+  clearTimeout(retryTimer);
+  try {
+    const { user } = await api<{ user: ServerPilot }>('/api/auth', {
+      isGuest: true,
+      userId: storage.get('userId') ?? undefined,
+    });
+    applyServerPilot(user);
+    useStore.setState({ connection: 'online' });
+    void loadConfig();
+    void loadFeed();
+    void listenToFeed();
+    await flushRuns();
+    if (runQueue.all().length === 0) attempt = 0;
+  } catch {
+    useStore.setState({ connection: 'offline' });
+    scheduleRetry();
+  }
+}
+
+function scheduleRetry(): void {
+  clearTimeout(retryTimer);
+  const seconds = RETRY_SECONDS[Math.min(attempt, RETRY_SECONDS.length - 1)];
+  attempt += 1;
+  retryTimer = setTimeout(() => void connect(), seconds * 1000);
+}
+
+/** Sends the waiting runs, oldest first. Safe to call at any time. */
+export function flushRuns(): Promise<void> {
+  flushing ??= sendRuns().finally(() => {
+    flushing = null;
+  });
+  return flushing;
+}
+
+async function sendRuns(): Promise<void> {
+  for (let run = runQueue.all()[0]; run; run = runQueue.all()[0]) {
+    const userId = storage.get('userId');
+    if (!userId || useStore.getState().connection !== 'online') return;
+    try {
+      const { user } = await api<{ user: ServerPilot }>('/api/user/sync', { userId, ...run });
+      runQueue.remove(run.runId);
+      applyServerPilot(user);
+    } catch (error) {
+      if (error instanceof ApiError && !error.temporary) {
+        // The server will never accept this one, so do not let it block the others.
+        console.warn(`Run ${run.runId} was refused: ${error.message}`);
+        runQueue.remove(run.runId);
+        continue;
+      }
+      // Status 0 means no answer at all. Otherwise the server is up, but busy or in maintenance.
+      if (!(error instanceof ApiError) || error.status === 0) useStore.setState({ connection: 'offline' });
+      scheduleRetry();
+      return;
+    }
+  }
+}
+
+export async function loadConfig(): Promise<void> {
+  try {
+    const { config } = await api<{ config: Partial<GameConfig> }>('/api/config');
+    useStore.setState({ gameConfig: { ...DEFAULT_GAME_CONFIG, ...config } });
+  } catch {
+    // The default settings are fine to play with.
+  }
+}
+
+async function loadFeed(): Promise<void> {
+  try {
+    const { feed } = await api<{ feed: FeedItem[] }>('/api/feed');
+    useStore.setState({ liveFeed: feed });
+  } catch {
+    // The panel keeps showing what it has.
+  }
+}
+
+let listening = false;
+async function listenToFeed(): Promise<void> {
+  if (listening) return;
+  listening = true;
+  try {
+    const { io } = await import('socket.io-client');
+    io(BACKEND_URL, { reconnectionDelay: 2000, reconnectionDelayMax: 30_000 }).on('runFinished', (item: FeedItem) => {
+      useStore.getState().pushToLiveFeed(item);
+    });
+  } catch {
+    listening = false;
+  }
+}
+
+export async function loadLeaderboard(period: LeaderboardPeriod = useStore.getState().leaderboardPeriod): Promise<void> {
+  useStore.setState({ leaderboardPeriod: period, leaderboardError: false, topRunners: null });
+  try {
+    const { leaderboard } = await api<{ leaderboard: LeaderboardEntry[] }>(`/api/leaderboard?period=${period}`);
+    // Ignore an answer for a tab the player has already left.
+    if (useStore.getState().leaderboardPeriod === period) useStore.setState({ topRunners: leaderboard });
+  } catch {
+    if (useStore.getState().leaderboardPeriod === period) useStore.setState({ topRunners: [], leaderboardError: true });
+  }
+}
+
+/** Resolves to an error message, or null when it worked. */
+async function pilotAction(path: string, body: Record<string, unknown>): Promise<string | null> {
+  if (useStore.getState().connection !== 'online') return 'The server is not reachable yet. Try again in a moment.';
+  try {
+    // Credits from the last run must be on the server before they can be spent.
+    await flushRuns();
+    const { user } = await api<{ user: ServerPilot }>(path, { userId: storage.get('userId'), ...body });
+    applyServerPilot(user);
+    return null;
+  } catch (error) {
+    return error instanceof ApiError ? error.message : 'Something went wrong. Try again.';
+  }
+}
+
+export const upgradeShip = (stat: 'shield' | 'fuel') => pilotAction('/api/ship/upgrade', { stat });
+
+export const renamePilot = (newName: string) => pilotAction('/api/user/rename', { newName });
+
+/** Links a wallet after the pilot has signed for it. The answer may be the pilot that already owns that wallet. */
+export async function linkWallet(address: string, sign: (message: string) => Promise<string>): Promise<string | null> {
+  const { user, connection } = useStore.getState();
+  if (connection !== 'online') return 'The server is not reachable yet. Try again in a moment.';
+  const issuedAt = Date.now();
+  let signature: string;
+  try {
+    signature = await sign(walletLinkMessage(address, user.publicId ?? '', issuedAt));
+  } catch {
+    return 'You did not sign the link request.';
+  }
+  return pilotAction('/api/wallet/bind', { walletAddress: address, issuedAt, signature });
+}
+
+export interface SignedReward {
+  amount: number;
+  tokenAmount: string;
+  nonce: number;
+  signature: string;
+  remainingCoins: number;
+  reissued?: boolean;
+}
+
+export async function requestReward(amount: number): Promise<SignedReward> {
+  if (useStore.getState().connection !== 'online') throw new ApiError('The server is not reachable yet. Try again in a moment.', 0);
+  await flushRuns();
+  const reward = await api<SignedReward>('/api/rewards/sign', { userId: storage.get('userId'), amount });
+  useStore.getState().applyProfile({ ...useStore.getState().user, coins: reward.remainingCoins });
+  return reward;
+}

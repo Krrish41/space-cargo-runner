@@ -7,47 +7,36 @@ import type {
 } from 'shared';
 
 import { BACKEND_URL } from '../lib/config';
+import { storage } from '../lib/storage';
 
-const BACKEND = BACKEND_URL;
 const TOKEN_KEY = 'scr_admin_token';
 
 export const adminToken = {
-  get: () => localStorage.getItem(TOKEN_KEY),
-  set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
-  clear: () => localStorage.removeItem(TOKEN_KEY),
+  get: () => storage.get(TOKEN_KEY),
+  set: (token: string) => storage.set(TOKEN_KEY, token),
+  clear: () => storage.remove(TOKEN_KEY),
 };
-
-class AdminApiError extends Error {
-  status: number;
-  constructor(message: string, status: number) {
-    super(message);
-    this.status = status;
-  }
-}
-export { AdminApiError };
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = adminToken.get();
-  const res = await fetch(`${BACKEND}/api/admin${path}`, {
+  const response = await fetch(`${BACKEND_URL}/api/admin${path}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {}),
     },
+  }).catch(() => {
+    throw new Error("Can't reach the server. If it was asleep, it can take a minute to start. Try again.");
   });
 
-  let body: any = null;
-  try {
-    body = await res.json();
-  } catch {
-    /* no body */
+  const body = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
+  if (response.status === 401 && token) {
+    // The login expired. Start again at the login form.
+    adminToken.clear();
+    window.location.reload();
   }
-
-  if (!res.ok) {
-    throw new AdminApiError(body?.error || `Request failed (${res.status})`, res.status);
-  }
-  return body as T;
+  if (!response.ok || !body) throw new Error(body?.error ?? `Request failed (${response.status})`);
+  return body;
 }
 
 export const adminApi = {
@@ -56,8 +45,6 @@ export const adminApi = {
       method: 'POST',
       body: JSON.stringify({ password }),
     }),
-
-  checkSession: () => request<{ success: boolean }>('/session'),
 
   analytics: () => request<AdminAnalytics>('/analytics'),
 

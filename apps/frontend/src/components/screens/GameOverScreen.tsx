@@ -1,0 +1,55 @@
+import { Coins, Medal, Wallet } from 'lucide-react';
+import { runQueue } from '../../lib/runQueue';
+import { formatTime } from '../../lib/format';
+import { useStore } from '../../store/useStore';
+import { useWallet } from '../../wallet/walletStore';
+
+export function GameOverScreen() {
+  const run = useStore((state) => state.lastRun);
+  const reason = useStore((state) => state.failureReason);
+  const canWithdraw = useStore((state) => state.user.coins >= state.gameConfig.minClaimAmount);
+  const walletConnected = useWallet((state) => state.address !== null);
+  const online = useStore((state) => state.connection === 'online');
+  const { setGameState, startRun } = useStore.getState();
+
+  // The scene fills this in on the next frame.
+  if (!run) return null;
+  const stats: [string, string | number][] = [
+    ['Final Score', run.score],
+    ['Best Score', run.bestScore],
+    ['Distance', `${run.distance}m`],
+    ['Time', formatTime(run.timeSurvived)],
+    ['Cargo', run.cargoCollected],
+    ['Credits', run.coins],
+  ];
+
+  return (
+    <div className="crt-panel game-over-panel">
+      <h2 className="title emergency-text">CRITICAL FAILURE</h2>
+      {reason && <p className="failure-reason">{reason}</p>}
+      <div className="run-summary-grid">
+        {stats.map(([label, value]) => (
+          <div key={label}>
+            <span>{label}</span>
+            <strong>{value}</strong>
+          </div>
+        ))}
+      </div>
+      <p className="credits-earned">Credits Earned: +{run.coins} <Coins size={14} className="inline-icon" /></p>
+      {run.unlocked.length > 0 && <p className="unlock-callout"><Medal size={18} /> {run.unlocked.join(', ')} unlocked</p>}
+      {run.bonuses.length > 0 && <p className="unlock-callout"><Medal size={18} /> Mission complete. {run.bonuses.join(', ')}</p>}
+      {!online && runQueue.all().length > 0 && (
+        <p className="notice">Saved on this device. It will be sent when the server is reachable.</p>
+      )}
+      {walletConnected && canWithdraw && (
+        <p className="unlock-callout">
+          <Wallet size={14} /> You can <button className="text-btn" onClick={() => setGameState('WITHDRAW')}>withdraw</button> your credits as SCR.
+        </p>
+      )}
+      <div className="button-row">
+        <button className="physical-btn" onClick={() => setGameState('MENU')}>Return to Menu</button>
+        <button className="physical-btn primary" onClick={startRun}>PLAY AGAIN</button>
+      </div>
+    </div>
+  );
+}

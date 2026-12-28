@@ -1,70 +1,40 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import { HashRouter, Routes, Route } from 'react-router-dom'
-import App from './App.tsx'
-import AdminApp from './admin/AdminApp.tsx'
+import { lazy, StrictMode, Suspense, useSyncExternalStore } from 'react';
+import { createRoot } from 'react-dom/client';
+import '@fontsource/orbitron/latin-400.css';
+import '@fontsource/orbitron/latin-700.css';
+import '@fontsource/orbitron/latin-900.css';
+import './index.css';
+import App from './App';
 
-import { createConfig, http, WagmiProvider } from 'wagmi';
-import { polygon, base, mainnet } from 'wagmi/chains';
-import { type Chain } from 'viem';
+const AdminApp = lazy(() => import('./admin/AdminApp'));
 
-const secureChain = {
-  id: 34,
-  name: 'SCAI Mainnet',
-  nativeCurrency: { name: 'SCAI', symbol: 'SCAI', decimals: 18 },
-  rpcUrls: {
-    default: { http: ['https://mainnet-rpc.scai.network'] },
-  },
-  blockExplorers: {
-    default: { name: 'SecureChain Explorer', url: 'https://explorer.securechain.ai' },
-  },
-} as const satisfies Chain;
-import { injected, walletConnect } from 'wagmi/connectors';
-import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
-import { WalletModalProvider } from './context/WalletModalContext';
+// Two pages are all there is: the game, and the admin panel at #/admin.
+const subscribeToHash = (onChange: () => void) => {
+  window.addEventListener('hashchange', onChange);
+  return () => window.removeEventListener('hashchange', onChange);
+};
+const isAdminPage = () => /^#\/?admin\b/.test(window.location.hash);
 
-const config = createConfig({
-  chains: [secureChain, polygon, base, mainnet],
-  connectors: [
-    injected(), 
-    injected({ target: 'metaMask' }),
-    injected({ target: 'rainbow' }),
-    walletConnect({ 
-      projectId: 'c03d4d825a075306ea64eddb747a5446',
-      showQrModal: false,
-      metadata: {
-        name: 'Space Cargo Runner',
-        description: 'Retro Web3 Game',
-        url: typeof window !== 'undefined' ? window.location.origin : '',
-        icons: []
-      }
-    }),
-  ],
-  transports: {
-    [secureChain.id]: http(),
-    [polygon.id]: http(),
-    [base.id]: http(),
-    [mainnet.id]: http(),
-  },
+export function Root() {
+  if (!useSyncExternalStore(subscribeToHash, isAdminPage)) return <App />;
+  return (
+    <Suspense fallback={null}>
+      <AdminApp />
+    </Suspense>
+  );
+}
+
+// After a new release the old chunk files are gone. Reload once to pick up the new ones.
+window.addEventListener('vite:preloadError', (event) => {
+  const key = 'scr:reloadedForUpdate';
+  if (Date.now() - Number(sessionStorage.getItem(key) ?? 0) < 60_000) return;
+  sessionStorage.setItem(key, String(Date.now()));
+  event.preventDefault();
+  window.location.reload();
 });
-
-const queryClient = new QueryClient();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <HashRouter>
-      <Routes>
-        <Route path="/admin" element={<AdminApp />} />
-        <Route path="*" element={
-          <WagmiProvider config={config}>
-            <QueryClientProvider client={queryClient}>
-              <WalletModalProvider>
-                <App />
-              </WalletModalProvider>
-            </QueryClientProvider>
-          </WagmiProvider>
-        } />
-      </Routes>
-    </HashRouter>
+    <Root />
   </StrictMode>,
-)
+);

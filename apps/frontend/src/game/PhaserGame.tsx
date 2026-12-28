@@ -1,43 +1,27 @@
 import { useEffect, useRef } from 'react';
 import Phaser from 'phaser';
+import { useStore } from '../store/useStore';
 import { MainScene } from './scenes/MainScene';
 import { Preloader } from './scenes/Preloader';
 
-export const PhaserGame = () => {
-  const gameRef = useRef<Phaser.Game | null>(null);
+/** The canvas behind the cockpit. Loaded on demand because Phaser is the largest part of the app. */
+export default function PhaserGame() {
+  const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!gameRef.current) {
-      const config: Phaser.Types.Core.GameConfig = {
-        type: Phaser.AUTO,
-        parent: 'phaser-container',
-        width: window.innerWidth,
-        height: window.innerHeight,
-        physics: {
-          default: 'arcade',
-          arcade: {
-            gravity: { y: 0, x: 0 },
-            debug: false
-          }
-        },
-        scene: [Preloader, MainScene],
-        scale: {
-          mode: Phaser.Scale.RESIZE,
-          autoCenter: Phaser.Scale.CENTER_BOTH
-        },
-        backgroundColor: '#0a0a2a'
-      };
-
-      gameRef.current = new Phaser.Game(config);
-    }
-
-    return () => {
-      if (gameRef.current) {
-        gameRef.current.destroy(true);
-        gameRef.current = null;
-      }
-    };
+    const game = new Phaser.Game({
+      type: Phaser.AUTO,
+      parent: container.current ?? undefined,
+      backgroundColor: '#0a0a2a',
+      banner: false,
+      scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
+      physics: { default: 'arcade' },
+      scene: [Preloader, MainScene],
+    });
+    // Only in the build used by the browser tests (see docs/testing.md).
+    if (import.meta.env.VITE_E2E === '1') Object.assign(window, { __scr: { game, store: useStore } });
+    return () => game.destroy(true);
   }, []);
 
-  return <div id="phaser-container" style={{ width: '100vw', height: '100vh', position: 'absolute', top: 0, left: 0, zIndex: 0 }} />;
-};
+  return <div id="phaser-container" ref={container} />;
+}

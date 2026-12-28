@@ -1,20 +1,23 @@
 import { create } from 'zustand';
-import { socket } from '../lib/socket';
-import { BACKEND_URL } from '../lib/config';
-import type { UserProfile, ShipState, PlayerStats, LeaderboardPeriod, GameConfig } from 'shared';
-import { DEFAULT_GAME_CONFIG } from 'shared';
+import { computeScore, computeXp, DEFAULT_GAME_CONFIG, MISSIONS, missionProgress } from 'shared';
+import type { FeedItem, GameConfig, LeaderboardEntry, LeaderboardPeriod, MissionId, PilotProfile, RunTotals } from 'shared';
+import { newRunId, runQueue } from '../lib/runQueue';
+import { storage } from '../lib/storage';
 
-type GameScreen = 'MENU' | 'PLAYING' | 'PAUSED' | 'GAME_OVER' | 'SHOP' | 'LEADERBOARD' | 'HOW_TO_PLAY' | 'ACHIEVEMENTS' | 'HANGAR' | 'WITHDRAW';
-type PowerUpKind = 'Shield' | 'Magnet' | 'Double Score' | 'Slow Motion';
+export type GameScreen =
+  | 'MENU' | 'PLAYING' | 'PAUSED' | 'GAME_OVER' | 'SHOP' | 'LEADERBOARD'
+  | 'HOW_TO_PLAY' | 'ACHIEVEMENTS' | 'HANGAR' | 'WITHDRAW';
 
-interface RunStats {
-  finalScore: number;
+export type PowerUpKind = 'Shield' | 'Magnet' | 'Double Score' | 'Slow Motion';
+
+/** What the player sees about the server: still waking up, reachable, or not reachable. */
+export type Connection = 'connecting' | 'online' | 'offline';
+
+export interface RunSummary extends RunTotals {
+  score: number;
   bestScore: number;
-  distance: number;
-  coins: number;
-  cargo: number;
-  timeSurvived: number;
-  achievementNames: string[];
+  unlocked: string[];
+  bonuses: string[];
 }
 
 interface Achievement {
@@ -25,11 +28,11 @@ interface Achievement {
 }
 
 interface Mission {
-  id: string;
+  id: MissionId;
   label: string;
-  progress: number;
   target: number;
   reward: string;
+  progress: number;
   completed: boolean;
 }
 
@@ -41,590 +44,292 @@ interface ShipSkin {
   unlocked: boolean;
 }
 
-interface UsernameUpdateResult {
-  success: boolean;
-  message?: string;
+/** The pilot shown before the server has answered for the first time. */
+const NEW_PILOT: PilotProfile = { id: '', username: 'Guest pilot', coins: 0, xp: 0, highScore: 0 };
+
+interface CachedProfile {
+  user: PilotProfile;
+  shieldLevel: number;
+  fuelLevel: number;
 }
 
-interface RewardSignatureResult {
-  success: boolean;
-  tokenAmount?: string;
-  nonce?: number;
-  signature?: string;
-  remainingCoins?: number;
-  error?: string;
-}
+const PROFILE_KEY = 'scr:profile';
+const cached = storage.getJson<CachedProfile>(PROFILE_KEY);
 
-type WithdrawStatus = 'idle' | 'signing' | 'confirming' | 'success' | 'error';
+const ACHIEVEMENTS: { id: string; name: string; description: string; reached: (run: RunTotals) => boolean }[] = [
+  { id: 'first-haul', name: 'First Haul', description: 'Secure your first cargo crate.', reached: (run) => run.cargoCollected >= 1 },
+  { id: 'five-hundred', name: 'Void Sprinter', description: 'Travel 500 meters in a run.', reached: (run) => run.distance >= 500 },
+  { id: 'cargo-chain', name: 'Cargo Chain', description: 'Collect 10 cargo items in one run.', reached: (run) => run.cargoCollected >= 10 },
+  { id: 'survivor', name: 'Cold Nerves', description: 'Survive for 60 seconds.', reached: (run) => run.timeSurvived >= 60 },
+];
 
-interface GameState {
-  user: UserProfile | null;
-  liveFeed: UserProfile[];
-  topRunners: UserProfile[] | null;
-  leaderboardPeriod: LeaderboardPeriod;
+const SKINS: { id: string; name: string; color: string; unlock: string; reached: (run: RunTotals) => boolean }[] = [
+  { id: 'standard', name: 'Standard Courier', color: '#00ffcc', unlock: 'Unlocked', reached: () => true },
+  { id: 'magenta', name: 'Pulse Runner', color: '#ff00ff', unlock: 'Reach 500m', reached: (run) => run.distance >= 500 },
+  { id: 'gold', name: 'Aureate Hauler', color: '#ffd166', unlock: 'Collect 10 cargo in one run', reached: (run) => run.cargoCollected >= 10 },
+  { id: 'ace', name: 'Void Ace', color: '#ff4444', unlock: 'Survive 90s in one run', reached: (run) => run.timeSurvived >= 90 },
+];
+
+export interface GameState {
+  user: PilotProfile;
+  connection: Connection;
   gameConfig: GameConfig;
-  isBackendWakingUp: boolean;
+  liveFeed: FeedItem[];
+  topRunners: LeaderboardEntry[] | null;
+  leaderboardPeriod: LeaderboardPeriod;
   leaderboardError: boolean;
-  ship: ShipState | null;
+
   gameState: GameScreen;
   distance: number;
   coinsCollected: number;
   cargoCollected: number;
   timeSurvived: number;
-  bestScore: number;
-  runStartedAt: number | null;
-  lastRunStats: RunStats | null;
+  health: number;
+  maxHealth: number;
+  shieldLevel: number;
+  fuel: number;
+  maxFuel: number;
+  fuelLevel: number;
+  activePowerUp: { type: PowerUpKind; secondsLeft: number } | null;
   failureReason: string | null;
-  activePowerUp: { type: PowerUpKind; remainingMs: number } | null;
+  lastRun: RunSummary | null;
+
   soundEnabled: boolean;
   musicEnabled: boolean;
   selectedSkinId: string;
   achievements: Achievement[];
   missions: Mission[];
   shipSkins: ShipSkin[];
-  
-  // Ship Health & Upgrades
-  health: number;
-  maxHealth: number;
-  shieldLevel: number;
-  
-  fuel: number;
-  maxFuel: number;
-  fuelLevel: number;
-  
-  setUser: (user: UserProfile) => void;
-  setShip: (ship: ShipState) => void;
+
   setGameState: (state: GameScreen) => void;
-  setDistance: (dist: number) => void;
-  setTimeSurvived: (seconds: number) => void;
-  setActivePowerUp: (powerUp: { type: PowerUpKind; remainingMs: number } | null) => void;
+  startRun: () => void;
+  togglePause: () => void;
+  setProgress: (distance: number, timeSurvived: number) => void;
+  setActivePowerUp: (powerUp: GameState['activePowerUp']) => void;
+  collect: (coins: number, cargo: number) => void;
+  damageShip: (amount: number, reason: string) => void;
+  drainFuel: (amount: number, reason?: string) => void;
+  replenishFuel: (amount: number) => void;
+  finishRun: (distance: number, timeSurvived: number) => void;
+
+  applyProfile: (user: PilotProfile, levels?: { shieldLevel: number; fuelLevel: number }) => void;
+  pushToLiveFeed: (item: FeedItem) => void;
   toggleSound: () => void;
   toggleMusic: () => void;
   selectSkin: (skinId: string) => void;
-  addCoins: (coins: number) => void;
-  incrementCargo: (amount?: number) => void;
-  resetRun: () => void;
-  pushToLiveFeed: (user: UserProfile) => void;
-  fetchLeaderboard: (period?: LeaderboardPeriod) => Promise<void>;
-  setLeaderboardPeriod: (period: LeaderboardPeriod) => void;
-  fetchGameConfig: () => Promise<void>;
-  fetchLiveFeed: () => Promise<void>;
-  updateUsername: (newName: string) => Promise<UsernameUpdateResult | undefined>;
-  
-  getPilotLevel: () => number;
-  getXpProgress: () => number;
-
-  // New Actions
-  syncPlayerStats: (stats: PlayerStats) => void;
-  damageShip: (amount: number, reason?: string) => void;
-  upgradeShield: () => Promise<boolean>;
-  drainFuel: (amount: number, reason?: string) => void;
-  replenishFuel: (amount: number) => void;
-  upgradeFuel: () => Promise<boolean>;
-  syncRunResults: (distance: number, coins: number) => Promise<void>;
-  
-  hasGuestProgress: () => boolean;
-
-  // On-Chain Rewards
-  withdrawStatus: WithdrawStatus;
-  withdrawError: string | null;
-  setWithdrawStatus: (status: WithdrawStatus, error?: string) => void;
-  requestRewardSignature: (amount: number) => Promise<RewardSignatureResult>;
 }
 
 export const useStore = create<GameState>((set, get) => ({
-  user: null,
+  user: cached?.user ?? NEW_PILOT,
+  connection: 'connecting',
+  gameConfig: { ...DEFAULT_GAME_CONFIG },
   liveFeed: [],
   topRunners: null,
   leaderboardPeriod: 'allTime',
-  gameConfig: { ...DEFAULT_GAME_CONFIG },
-  isBackendWakingUp: false,
   leaderboardError: false,
-  ship: null,
+
   gameState: 'MENU',
   distance: 0,
   coinsCollected: 0,
   cargoCollected: 0,
   timeSurvived: 0,
-  bestScore: Number(localStorage.getItem('bestScore') || 0),
-  runStartedAt: null,
-  lastRunStats: null,
-  failureReason: null,
+  health: (cached?.shieldLevel ?? 1) * 100,
+  maxHealth: (cached?.shieldLevel ?? 1) * 100,
+  shieldLevel: cached?.shieldLevel ?? 1,
+  fuel: (cached?.fuelLevel ?? 1) * 100,
+  maxFuel: (cached?.fuelLevel ?? 1) * 100,
+  fuelLevel: cached?.fuelLevel ?? 1,
   activePowerUp: null,
-  soundEnabled: localStorage.getItem('soundEnabled') !== 'false',
-  musicEnabled: localStorage.getItem('musicEnabled') !== 'false',
-  selectedSkinId: localStorage.getItem('selectedSkinId') || 'standard',
-  achievements: [
-    { id: 'first-haul', name: 'First Haul', description: 'Secure your first cargo crate.', unlocked: localStorage.getItem('achievement:first-haul') === 'true' },
-    { id: 'five-hundred', name: 'Void Sprinter', description: 'Travel 500 meters in a run.', unlocked: localStorage.getItem('achievement:five-hundred') === 'true' },
-    { id: 'cargo-chain', name: 'Cargo Chain', description: 'Collect 10 cargo items in one run.', unlocked: localStorage.getItem('achievement:cargo-chain') === 'true' },
-    { id: 'survivor', name: 'Cold Nerves', description: 'Survive for 60 seconds.', unlocked: localStorage.getItem('achievement:survivor') === 'true' }
-  ],
-  missions: [
-    { id: 'mission-distance', label: 'Run 750m', progress: 0, target: 750, reward: '+75 XP', completed: false },
-    { id: 'mission-cargo', label: 'Secure 12 cargo', progress: 0, target: 12, reward: '+120 credits', completed: false },
-    { id: 'mission-survive', label: 'Survive 90s', progress: 0, target: 90, reward: 'Void Ace skin', completed: false }
-  ],
-  shipSkins: [
-    { id: 'standard', name: 'Standard Courier', color: '#00ffcc', unlock: 'Unlocked', unlocked: true },
-    { id: 'magenta', name: 'Pulse Runner', color: '#ff00ff', unlock: 'Reach 500m', unlocked: localStorage.getItem('skin:magenta') === 'true' || Number(localStorage.getItem('bestScore') || 0) >= 500 },
-    { id: 'gold', name: 'Aureate Hauler', color: '#ffd166', unlock: 'Collect 10 cargo in one run', unlocked: localStorage.getItem('skin:gold') === 'true' },
-    { id: 'ace', name: 'Void Ace', color: '#ff4444', unlock: 'Survive 90s in one run', unlocked: localStorage.getItem('skin:ace') === 'true' }
-  ],
-  
-  health: 100,
-  maxHealth: 100,
-  shieldLevel: 1,
-  
-  fuel: 100,
-  maxFuel: 100,
-  fuelLevel: 1,
+  failureReason: null,
+  lastRun: null,
 
-  withdrawStatus: 'idle' as WithdrawStatus,
-  withdrawError: null,
-
-  setUser: (user) => set(() => {
-    const localKey = `bestScore_${user?.id || 'guest'}`;
-    const localBest = Number(localStorage.getItem(localKey) || 0);
-    const backendBest = user?.highScore || 0;
-    const resolvedBest = Math.max(localBest, backendBest);
-    return { user, bestScore: resolvedBest };
+  soundEnabled: storage.get('soundEnabled') !== 'false',
+  musicEnabled: storage.get('musicEnabled') !== 'false',
+  selectedSkinId: storage.get('selectedSkinId') || 'standard',
+  achievements: ACHIEVEMENTS.map(({ id, name, description }) => ({
+    id, name, description, unlocked: storage.get(`achievement:${id}`) === 'true',
+  })),
+  missions: MISSIONS.map(({ id, label, target, reward }) => {
+    const completed = storage.get(`mission:${id}`) === 'true';
+    return { id, label, target, reward, completed, progress: completed ? target : 0 };
   }),
-  setShip: (ship) => set({ ship }),
+  shipSkins: SKINS.map(({ id, name, color, unlock }) => ({
+    id, name, color, unlock, unlocked: id === 'standard' || storage.get(`skin:${id}`) === 'true',
+  })),
+
   setGameState: (gameState) => set({ gameState }),
-  setDistance: (distance) => set({ distance }),
-  setTimeSurvived: (timeSurvived) => set({ timeSurvived }),
-  setActivePowerUp: (activePowerUp) => set({ activePowerUp }),
-  toggleSound: () => set((state) => {
-    const soundEnabled = !state.soundEnabled;
-    localStorage.setItem('soundEnabled', String(soundEnabled));
-    return { soundEnabled };
-  }),
-  toggleMusic: () => set((state) => {
-    const musicEnabled = !state.musicEnabled;
-    localStorage.setItem('musicEnabled', String(musicEnabled));
-    return { musicEnabled };
-  }),
-  selectSkin: (skinId) => {
-    const skin = get().shipSkins.find((item) => item.id === skinId);
-    if (!skin?.unlocked) return;
-    localStorage.setItem('selectedSkinId', skinId);
-    set({ selectedSkinId: skinId });
-  },
-  addCoins: (coins) => set((state) => ({ coinsCollected: state.coinsCollected + coins })),
-  incrementCargo: (amount = 1) => set((state) => ({ cargoCollected: state.cargoCollected + amount })),
-  
-  resetRun: () => set((state) => ({ 
-    distance: 0, 
+
+  startRun: () => set((state) => ({
+    gameState: 'PLAYING',
+    distance: 0,
     coinsCollected: 0,
     cargoCollected: 0,
     timeSurvived: 0,
-    runStartedAt: Date.now(),
-    lastRunStats: null,
+    lastRun: null,
     failureReason: null,
     activePowerUp: null,
-    health: state.maxHealth,
-    fuel: state.maxFuel
+    maxHealth: state.shieldLevel * 100,
+    health: state.shieldLevel * 100,
+    maxFuel: state.fuelLevel * 100,
+    fuel: state.fuelLevel * 100,
   })),
 
-  pushToLiveFeed: (feedUser) => set((state) => ({
-    liveFeed: [feedUser, ...state.liveFeed].slice(0, 5)
+  togglePause: () => {
+    const { gameState } = get();
+    if (gameState === 'PLAYING') set({ gameState: 'PAUSED' });
+    else if (gameState === 'PAUSED') set({ gameState: 'PLAYING' });
+  },
+
+  setProgress: (distance, timeSurvived) => {
+    const state = get();
+    if (state.distance !== distance || state.timeSurvived !== timeSurvived) set({ distance, timeSurvived });
+  },
+
+  // Called every frame, so it only writes when the text on screen would change.
+  setActivePowerUp: (powerUp) => {
+    const current = get().activePowerUp;
+    if (current?.type === powerUp?.type && current?.secondsLeft === powerUp?.secondsLeft) return;
+    set({ activePowerUp: powerUp });
+  },
+
+  collect: (coins, cargo) => set((state) => ({
+    coinsCollected: state.coinsCollected + coins,
+    cargoCollected: state.cargoCollected + cargo,
   })),
 
-  getPilotLevel: () => {
-    const xp = get().user?.xp || 0;
-    return Math.floor(Math.sqrt(xp / 100)) + 1;
-  },
+  damageShip: (amount, reason) => set((state) => {
+    if (state.gameState !== 'PLAYING') return state;
+    const health = Math.max(0, state.health - amount);
+    return health > 0 ? { health } : { health, gameState: 'GAME_OVER', failureReason: reason };
+  }),
 
-  getXpProgress: () => {
-    const xp = get().user?.xp || 0;
-    const currentLevel = Math.floor(Math.sqrt(xp / 100)) + 1;
-    const currentLevelBaseXp = 100 * Math.pow(currentLevel - 1, 2);
-    const nextLevelBaseXp = 100 * Math.pow(currentLevel, 2);
-    const xpIntoCurrentLevel = xp - currentLevelBaseXp;
-    const xpRequiredForNextLevel = nextLevelBaseXp - currentLevelBaseXp;
-    return (xpIntoCurrentLevel / xpRequiredForNextLevel) * 100;
-  },
+  drainFuel: (amount, reason = 'REASON: FUEL DEPLETED') => set((state) => {
+    if (state.gameState !== 'PLAYING') return state;
+    const fuel = Math.max(0, state.fuel - amount);
+    return fuel > 0 ? { fuel } : { fuel, gameState: 'GAME_OVER', failureReason: reason };
+  }),
 
-  hasGuestProgress: () => {
+  replenishFuel: (amount) => set((state) => (
+    state.gameState === 'PLAYING' ? { fuel: Math.min(state.maxFuel, state.fuel + amount) } : state
+  )),
+
+  finishRun: (distance, timeSurvived) => {
     const state = get();
-    return (
-      state.distance > 0 || 
-      state.coinsCollected > 0 || 
-      state.shieldLevel > 1 || 
-      state.fuelLevel > 1 || 
-      (state.user?.coins ?? 0) > 0
-    );
-  },
-
-  syncPlayerStats: (stats: PlayerStats) => {
-    const maxHealth = stats.ship.shieldLevel * 100;
-    const maxFuel = stats.ship.fuelLevel * 100;
-    set({
-      shieldLevel: stats.ship.shieldLevel,
-      maxHealth,
-      health: maxHealth,
-      fuelLevel: stats.ship.fuelLevel,
-      maxFuel,
-      fuel: maxFuel,
-      user: { ...get().user, coins: stats.coins } as UserProfile
-    });
-  },
-
-  damageShip: (amount: number, reason?: string) => {
-    set((state) => {
-      if (state.gameState !== 'PLAYING') return state;
-      const newHealth = Math.max(0, state.health - amount);
-      if (newHealth === 0) {
-        return { health: newHealth, gameState: 'GAME_OVER', failureReason: reason || 'REASON: HULL COMPROMISED' };
-      }
-      return { health: newHealth };
-    });
-  },
-
-  drainFuel: (amount: number, reason?: string) => {
-    set((state) => {
-      if (state.gameState !== 'PLAYING') return state;
-      const newFuel = Math.max(0, state.fuel - amount);
-      if (newFuel === 0) {
-        return { fuel: newFuel, gameState: 'GAME_OVER', failureReason: reason || 'REASON: FUEL DEPLETED' };
-      }
-      return { fuel: newFuel };
-    });
-  },
-
-  replenishFuel: (amount: number) => {
-    const state = get();
-    if (state.gameState !== 'PLAYING') return;
-
-    const newFuel = Math.min(state.maxFuel, state.fuel + amount);
-    set({ fuel: newFuel });
-  },
-
-  upgradeShield: async () => {
-    const state = get();
-    if (!state.user) return false;
-
-    const cost = state.shieldLevel * 150;
-    if (state.user.coins < cost) return false;
-
-    set({
-      user: { ...state.user, coins: state.user.coins - cost },
-      shieldLevel: state.shieldLevel + 1,
-      maxHealth: (state.shieldLevel + 1) * 100,
-      health: (state.shieldLevel + 1) * 100
-    });
-
-    try {
-      const backendUrl = BACKEND_URL;
-      const res = await fetch(`${backendUrl}/api/ship/upgrade`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: state.user.id, stat: 'shield' })
-      });
-      const data = await res.json();
-      
-      if (data.success && data.user) {
-        const maxHealth = data.user.ship.shieldLevel * 100;
-        set({
-          user: { ...state.user, coins: data.user.coins },
-          shieldLevel: data.user.ship.shieldLevel,
-          maxHealth,
-          health: maxHealth
-        });
-        return true;
-      } else {
-        throw new Error(data.message);
-      }
-    } catch (e) {
-      console.error("Upgrade failed:", e);
-      set({
-        user: { ...state.user, coins: state.user.coins + cost },
-        shieldLevel: state.shieldLevel,
-        maxHealth: state.shieldLevel * 100,
-        health: state.shieldLevel * 100
-      });
-      return false;
-    }
-  },
-
-  upgradeFuel: async () => {
-    const state = get();
-    if (!state.user) return false;
-
-    const cost = state.fuelLevel * 125;
-    if (state.user.coins < cost) return false;
-
-    set({
-      user: { ...state.user, coins: state.user.coins - cost },
-      fuelLevel: state.fuelLevel + 1,
-      maxFuel: (state.fuelLevel + 1) * 100,
-      fuel: (state.fuelLevel + 1) * 100
-    });
-
-    try {
-      const backendUrl = BACKEND_URL;
-      const res = await fetch(`${backendUrl}/api/ship/upgrade`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: state.user.id, stat: 'fuel' })
-      });
-      const data = await res.json();
-      
-      if (data.success && data.user) {
-        const maxFuel = data.user.ship.fuelLevel * 100;
-        set({
-          user: { ...state.user, coins: data.user.coins },
-          fuelLevel: data.user.ship.fuelLevel,
-          maxFuel,
-          fuel: maxFuel
-        });
-        return true;
-      } else {
-        throw new Error(data.message);
-      }
-    } catch (e) {
-      console.error("Upgrade failed:", e);
-      set({
-        user: { ...state.user, coins: state.user.coins + cost },
-        fuelLevel: state.fuelLevel,
-        maxFuel: state.fuelLevel * 100,
-        fuel: state.fuelLevel * 100
-      });
-      return false;
-    }
-  },
-
-  syncRunResults: async (distance: number, coins: number) => {
-    const state = get();
-    const timeSurvived = state.runStartedAt ? Math.floor((Date.now() - state.runStartedAt) / 1000) : state.timeSurvived;
-    const finalScore = distance + coins * 10 + state.cargoCollected * 25 + timeSurvived;
-    const bestScore = Math.max(state.bestScore, finalScore, state.user?.highScore || 0);
-    const achievementNames: string[] = [];
-    const updatedAchievements = state.achievements.map((achievement) => {
-      const unlocked =
-        achievement.unlocked ||
-        (achievement.id === 'first-haul' && state.cargoCollected >= 1) ||
-        (achievement.id === 'five-hundred' && distance >= 500) ||
-        (achievement.id === 'cargo-chain' && state.cargoCollected >= 10) ||
-        (achievement.id === 'survivor' && timeSurvived >= 60);
-
-      if (unlocked && !achievement.unlocked) {
-        localStorage.setItem(`achievement:${achievement.id}`, 'true');
-        achievementNames.push(achievement.name);
-      }
-
-      return { ...achievement, unlocked };
-    });
-
-    if (distance >= 500) localStorage.setItem('skin:magenta', 'true');
-    if (state.cargoCollected >= 10) localStorage.setItem('skin:gold', 'true');
-    if (timeSurvived >= 90) localStorage.setItem('skin:ace', 'true');
-    
-    // Save to user-scoped localStorage
-    const localKey = `bestScore_${state.user?.id || 'guest'}`;
-    localStorage.setItem(localKey, String(bestScore));
-
-    set({
-      bestScore,
+    const run: RunTotals = {
+      distance,
       timeSurvived,
-      achievements: updatedAchievements,
-      missions: state.missions.map((mission) => {
-        const progress =
-          mission.id === 'mission-distance' ? distance :
-          mission.id === 'mission-cargo' ? state.cargoCollected :
-          timeSurvived;
+      coins: state.coinsCollected,
+      cargoCollected: state.cargoCollected,
+    };
+    const score = computeScore(run);
+    const unlocked: string[] = [];
 
-        return { ...mission, progress, completed: progress >= mission.target };
-      }),
-      shipSkins: state.shipSkins.map((skin) => ({
-        ...skin,
-        unlocked:
-          skin.unlocked ||
-          (skin.id === 'magenta' && distance >= 500) ||
-          (skin.id === 'gold' && state.cargoCollected >= 10) ||
-          (skin.id === 'ace' && timeSurvived >= 90)
-      })),
-      lastRunStats: {
-        finalScore,
-        bestScore,
-        distance,
-        coins,
-        cargo: state.cargoCollected,
-        timeSurvived,
-        achievementNames
-      }
+    const achievements = state.achievements.map((achievement) => {
+      if (achievement.unlocked || !ACHIEVEMENTS.find((rule) => rule.id === achievement.id)?.reached(run)) return achievement;
+      storage.set(`achievement:${achievement.id}`, 'true');
+      unlocked.push(achievement.name);
+      return { ...achievement, unlocked: true };
     });
 
-    if (!state.user) return;
-    
-    const xpEarned = Math.floor(finalScore / 10);
-    
-    // Optimistically update the user's credits (coins) balance
+    const shipSkins = state.shipSkins.map((skin) => {
+      if (skin.unlocked || !SKINS.find((rule) => rule.id === skin.id)?.reached(run)) return skin;
+      storage.set(`skin:${skin.id}`, 'true');
+      unlocked.push(`${skin.name} skin`);
+      return { ...skin, unlocked: true };
+    });
+
+    let bonusCoins = 0;
+    let bonusXp = 0;
+    const bonuses: string[] = [];
+    const missions = state.missions.map((mission) => {
+      if (mission.completed) return mission;
+      const progress = Math.max(mission.progress, missionProgress(mission.id, run));
+      if (progress < mission.target) return { ...mission, progress };
+      const rule = MISSIONS.find((item) => item.id === mission.id);
+      storage.set(`mission:${mission.id}`, 'true');
+      bonusCoins += rule?.bonusCoins ?? 0;
+      bonusXp += rule?.bonusXp ?? 0;
+      bonuses.push(`${mission.label}: ${mission.reward}`);
+      return { ...mission, progress: mission.target, completed: true };
+    });
+
+    // Kept on this device until the server confirms it, so a sleeping server loses nothing.
+    const xp = computeXp(score);
+    runQueue.add({ ...run, runId: newRunId(), score, xp, bonusCoins, bonusXp });
+
+    const user = {
+      ...state.user,
+      coins: state.user.coins + run.coins + bonusCoins,
+      xp: state.user.xp + xp + bonusXp,
+      highScore: Math.max(state.user.highScore, score),
+    };
+    storage.setJson(PROFILE_KEY, { user, shieldLevel: state.shieldLevel, fuelLevel: state.fuelLevel } satisfies CachedProfile);
+
     set({
-      user: { ...state.user, coins: state.user.coins + coins, xp: state.user.xp + xpEarned, highScore: bestScore }
+      gameState: 'GAME_OVER',
+      distance,
+      timeSurvived,
+      activePowerUp: null,
+      achievements,
+      shipSkins,
+      missions,
+      user,
+      lastRun: { ...run, score, bestScore: user.highScore, unlocked, bonuses },
     });
-
-    try {
-      // Also update the database.
-      fetch(`${BACKEND_URL}/api/user/sync`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          userId: state.user.id, 
-          distance, 
-          coins, 
-          xp: xpEarned, 
-          cargoCollected: state.cargoCollected,
-          score: finalScore
-        })
-      });
-
-      const payload = { 
-        userId: state.user.id, 
-        distance: finalScore, 
-        coins, 
-        xp: Math.floor(finalScore / 10),
-        cargoCollected: state.cargoCollected
-      };
-      socket.emit('submitScore', payload);
-      
-      // Auto refresh leaderboard if we just submitted
-      get().fetchLeaderboard();
-    } catch (e) {
-      console.error(e);
-    }
   },
 
-  fetchLeaderboard: async (period?: LeaderboardPeriod) => {
-    let timeoutId: any;
-    const activePeriod = period ?? get().leaderboardPeriod;
-    try {
-      set({ leaderboardError: false, topRunners: null, leaderboardPeriod: activePeriod });
-      const backendUrl = BACKEND_URL;
-
-      timeoutId = setTimeout(() => set({ isBackendWakingUp: true }), 3000);
-
-      const res = await fetch(`${backendUrl}/api/leaderboard?period=${activePeriod}`);
-      clearTimeout(timeoutId);
-      set({ isBackendWakingUp: false });
-
-      const data = await res.json();
-      if (data.success && data.leaderboard) {
-        // Ignore stale responses if the user switched period mid-flight.
-        if (get().leaderboardPeriod === activePeriod) {
-          set({ topRunners: data.leaderboard });
-        }
-      } else {
-        throw new Error('Leaderboard fetch failed');
-      }
-    } catch (e) {
-      clearTimeout(timeoutId);
-      set({ isBackendWakingUp: false, leaderboardError: true, topRunners: [] });
-      console.warn('[offline] backend unreachable — using offline leaderboard.');
-    }
-  },
-
-  setLeaderboardPeriod: (period: LeaderboardPeriod) => {
-    if (get().leaderboardPeriod === period) return;
-    set({ leaderboardPeriod: period });
-    get().fetchLeaderboard(period);
-  },
-
-  fetchGameConfig: async () => {
-    try {
-      const backendUrl = BACKEND_URL;
-      const res = await fetch(`${backendUrl}/api/config`);
-      const data = await res.json();
-      if (data.success && data.config) {
-        set({ gameConfig: { ...DEFAULT_GAME_CONFIG, ...data.config } });
-      }
-    } catch (e) {
-      // Non-fatal: keep defaults so the game stays playable offline.
-      console.warn('[offline] backend unreachable — using default game config.');
-    }
-  },
-
-  fetchLiveFeed: async () => {
-    try {
-      const backendUrl = BACKEND_URL;
-      const res = await fetch(`${backendUrl}/api/feed`);
-      const data = await res.json();
-      if (data.success && data.feed) {
-        set({ liveFeed: data.feed });
-      } else {
-        throw new Error('Feed fetch failed');
-      }
-    } catch (e) {
-      console.warn('[offline] backend unreachable — live feed offline.');
-    }
-  },
-
-  updateUsername: async (newName: string) => {
+  // Server values, plus whatever this device still has to send.
+  applyProfile: (serverUser, levels) => {
     const state = get();
-    if (!state.user) return;
-    try {
-      const backendUrl = BACKEND_URL;
-      const res = await fetch(`${backendUrl}/api/user/rename`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: state.user.id, newName: newName })
-      });
-      const data = await res.json();
-      if (data.success) {
-        set({ user: data.user });
-        return { success: true };
-      }
-      return { success: false, message: data.message };
-    } catch (e) {
-      console.error(e);
-      return { success: false, message: 'Server error' };
+    const user = { ...serverUser };
+    for (const run of runQueue.all()) {
+      user.coins += run.coins + run.bonusCoins;
+      user.xp += run.xp + run.bonusXp;
+      user.highScore = Math.max(user.highScore, run.score);
     }
+    const { shieldLevel, fuelLevel } = levels ?? state;
+    storage.setJson(PROFILE_KEY, { user, shieldLevel, fuelLevel } satisfies CachedProfile);
+
+    const inRun = state.gameState === 'PLAYING' || state.gameState === 'PAUSED';
+    set({
+      user,
+      shieldLevel,
+      fuelLevel,
+      // During a run the bars stay as they are; startRun picks up the new levels.
+      ...(inRun ? {} : {
+        maxHealth: shieldLevel * 100,
+        health: shieldLevel * 100,
+        maxFuel: fuelLevel * 100,
+        fuel: fuelLevel * 100,
+      }),
+    });
   },
 
-  setWithdrawStatus: (status: WithdrawStatus, error?: string) => {
-    set({ withdrawStatus: status, withdrawError: error || null });
+  pushToLiveFeed: (item) => set((state) => ({ liveFeed: [item, ...state.liveFeed].slice(0, 8) })),
+
+  toggleSound: () => {
+    const soundEnabled = !get().soundEnabled;
+    storage.set('soundEnabled', String(soundEnabled));
+    set({ soundEnabled });
   },
 
-  requestRewardSignature: async (amount: number): Promise<RewardSignatureResult> => {
-    const state = get();
-    if (!state.user) return { success: false, error: 'Not logged in' };
-    if (!state.user.walletAddress) return { success: false, error: 'No wallet connected' };
-    if (amount < 100) return { success: false, error: 'Minimum withdrawal is 100 coins' };
-    if (state.user.coins < amount) return { success: false, error: 'Insufficient coins' };
+  toggleMusic: () => {
+    const musicEnabled = !get().musicEnabled;
+    storage.set('musicEnabled', String(musicEnabled));
+    set({ musicEnabled });
+  },
 
-    set({ withdrawStatus: 'signing' as WithdrawStatus, withdrawError: null });
-
-    try {
-      const backendUrl = BACKEND_URL;
-      const res = await fetch(`${backendUrl}/api/rewards/sign`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: state.user.id, amount }),
-      });
-      const data = await res.json();
-
-      if (data.success) {
-        // Update local coin balance
-        set({
-          user: { ...state.user, coins: data.remainingCoins } as UserProfile,
-          withdrawStatus: 'confirming' as WithdrawStatus,
-        });
-        return {
-          success: true,
-          tokenAmount: data.tokenAmount,
-          nonce: data.nonce,
-          signature: data.signature,
-          remainingCoins: data.remainingCoins,
-        };
-      } else {
-        set({ withdrawStatus: 'error' as WithdrawStatus, withdrawError: data.error });
-        return { success: false, error: data.error };
-      }
-    } catch (e: any) {
-      const errorMsg = e.message || 'Failed to request reward signature';
-      set({ withdrawStatus: 'error' as WithdrawStatus, withdrawError: errorMsg });
-      return { success: false, error: errorMsg };
-    }
+  selectSkin: (skinId) => {
+    if (!get().shipSkins.find((skin) => skin.id === skinId)?.unlocked) return;
+    storage.set('selectedSkinId', skinId);
+    set({ selectedSkinId: skinId });
   },
 }));
+
+/** Score of the run in progress. */
+export const selectScore = (state: GameState): number => computeScore({
+  distance: state.distance,
+  coins: state.coinsCollected,
+  cargoCollected: state.cargoCollected,
+  timeSurvived: state.timeSurvived,
+});

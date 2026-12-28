@@ -1,13 +1,8 @@
-import { useEffect, useState, useCallback } from 'react';
-import { Gamepad2, Menu, X, LogOut } from 'lucide-react';
-import { adminApi, adminToken, AdminApiError } from './adminApi';
-import type {
-  AdminAnalytics,
-  AdminUserRow,
-  AdminSessionRow,
-  AdminClaimRow,
-  GameConfig,
-} from 'shared';
+import { useCallback, useEffect, useState } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
+import { Gamepad2, LogOut, Menu, X } from 'lucide-react';
+import { adminApi, adminToken } from './adminApi';
+import type { AdminClaimRow, AdminUserRow, GameConfig } from 'shared';
 import { DEFAULT_GAME_CONFIG } from 'shared';
 import './admin.css';
 
@@ -21,45 +16,59 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'config', label: 'Config' },
 ];
 
+const USERS_PER_PAGE = 50;
+
 const fmt = (n: number) => n.toLocaleString();
 const shortDate = (d: string) => new Date(d).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
 const shortAddr = (a?: string | null) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '—');
 
-export default function AdminApp() {
-  const [authed, setAuthed] = useState(false);
-  const [checking, setChecking] = useState(true);
-  const [tab, setTab] = useState<Tab>('overview');
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
+
+/** Loads data now and whenever `load` changes. `run` does a change, then loads again. */
+function useAdminData<T>(load: () => Promise<T>) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState('');
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
-    (async () => {
-      if (!adminToken.get()) {
-        setChecking(false);
-        return;
+    let current = true;
+    load().then(
+      (result) => {
+        if (!current) return;
+        setData(result);
+        setError('');
+      },
+      (reason) => {
+        if (current) setError(messageOf(reason));
       }
-      try {
-        await adminApi.checkSession();
-        setAuthed(true);
-      } catch {
-        adminToken.clear();
-      } finally {
-        setChecking(false);
-      }
-    })();
-  }, []);
+    );
+    return () => {
+      current = false;
+    };
+  }, [load, version]);
+
+  const reload = () => setVersion((value) => value + 1);
+  const run = async (change: () => Promise<unknown>) => {
+    try {
+      await change();
+      reload();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  };
+  return { data, error, reload, run };
+}
+
+export default function AdminApp() {
+  // An expired token is noticed by the first request, which returns to the login form.
+  const [authed, setAuthed] = useState(() => adminToken.get() !== null);
+  const [tab, setTab] = useState<Tab>('overview');
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const handleLogout = () => {
     adminToken.clear();
     setAuthed(false);
   };
-
-  if (checking) {
-    return (
-      <div className="admin-shell admin-center">
-        <div className="admin-spinner" />
-      </div>
-    );
-  }
 
   if (!authed) {
     return <AdminLogin onAuthed={() => setAuthed(true)} />;
@@ -77,6 +86,8 @@ export default function AdminApp() {
         </div>
         
         <button 
+          aria-label="Menu"
+          aria-expanded={isMobileMenuOpen}
           className={`admin-mobile-menu-btn ${isMobileMenuOpen ? 'open' : ''}`} 
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
         >
@@ -123,7 +134,7 @@ function AdminLogin({ onAuthed }: { onAuthed: () => void }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
@@ -132,8 +143,7 @@ function AdminLogin({ onAuthed }: { onAuthed: () => void }) {
       adminToken.set(res.token);
       onAuthed();
     } catch (err) {
-      const msg = err instanceof AdminApiError ? err.message : 'Login failed';
-      setError(msg);
+      setError(messageOf(err));
     } finally {
       setLoading(false);
     }
@@ -149,6 +159,8 @@ function AdminLogin({ onAuthed }: { onAuthed: () => void }) {
           type="password"
           autoFocus
           placeholder="Admin password"
+          aria-label="Admin password"
+          autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
@@ -164,12 +176,7 @@ function AdminLogin({ onAuthed }: { onAuthed: () => void }) {
 
 // ============================================================ Overview
 function OverviewTab() {
-  const [data, setData] = useState<AdminAnalytics | null>(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    adminApi.analytics().then(setData).catch((e) => setError(e.message));
-  }, []);
+  const { data, error } = useAdminData(adminApi.analytics);
 
   if (error) return <ErrorBox message={error} />;
   if (!data) return <Loading />;
@@ -231,51 +238,38 @@ function BarChart({ title, data, color }: { title: string; data: { date: string;
 
 // ============================================================ Users
 function UsersTab() {
-  const [users, setUsers] = useState<AdminUserRow[]>([]);
-  const [total, setTotal] = useState(0);
-  const [q, setQ] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [query, setQuery] = useState({ text: '', page: 0 });
   const [editing, setEditing] = useState<AdminUserRow | null>(null);
+  const load = useCallback(() => adminApi.users(query.text, USERS_PER_PAGE, query.page * USERS_PER_PAGE), [query]);
+  const { data, error, reload, run } = useAdminData(load);
+  const users = data?.users ?? [];
+  const total = data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / USERS_PER_PAGE));
 
-  const load = useCallback(async (search = q) => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await adminApi.users(search);
-      setUsers(res.users);
-      setTotal(res.total);
-    } catch (e: any) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [q]);
-
-  useEffect(() => { load(''); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const onBan = async (u: AdminUserRow) => {
-    await adminApi.banUser(u.id, !u.banned);
-    load();
-  };
-  const onDelete = async (u: AdminUserRow) => {
-    if (!confirm(`Delete ${u.username}? This removes their runs and claims.`)) return;
-    await adminApi.deleteUser(u.id);
-    load();
+  const onDelete = (u: AdminUserRow) => {
+    if (confirm(`Delete ${u.username}? This removes their runs and claims.`)) void run(() => adminApi.deleteUser(u.id));
   };
 
   return (
     <div className="admin-section">
       <div className="admin-toolbar">
-        <form onSubmit={(e) => { e.preventDefault(); load(); }} className="admin-search">
-          <input placeholder="Search username / wallet / id" value={q} onChange={(e) => setQ(e.target.value)} />
+        <form onSubmit={(e) => { e.preventDefault(); setQuery({ text: search, page: 0 }); }} className="admin-search">
+          <input placeholder="Search username / wallet / id" aria-label="Search pilots" value={search} onChange={(e) => setSearch(e.target.value)} />
           <button className="admin-btn" type="submit">Search</button>
         </form>
         <span className="admin-count">{fmt(total)} pilots</span>
+        {pages > 1 && (
+          <div className="admin-row-actions">
+            <button className="admin-btn tiny" disabled={query.page === 0} onClick={() => setQuery({ ...query, page: query.page - 1 })}>Previous</button>
+            <span className="admin-count">Page {query.page + 1} of {pages}</span>
+            <button className="admin-btn tiny" disabled={query.page + 1 >= pages} onClick={() => setQuery({ ...query, page: query.page + 1 })}>Next</button>
+          </div>
+        )}
       </div>
 
       {error && <ErrorBox message={error} />}
-      {loading ? <Loading /> : (
+      {!data ? !error && <Loading /> : (
         <div className="admin-table-wrap">
           <table className="admin-table">
             <thead>
@@ -298,7 +292,7 @@ function UsersTab() {
                   <td>{shortDate(u.createdAt)}</td>
                   <td className="admin-row-actions">
                     <button className="admin-btn tiny" onClick={() => setEditing(u)}>Edit</button>
-                    <button className="admin-btn tiny" onClick={() => onBan(u)}>{u.banned ? 'Unban' : 'Ban'}</button>
+                    <button className="admin-btn tiny" onClick={() => void run(() => adminApi.banUser(u.id, !u.banned))}>{u.banned ? 'Unban' : 'Ban'}</button>
                     <button className="admin-btn tiny danger" onClick={() => onDelete(u)}>Del</button>
                   </td>
                 </tr>
@@ -310,7 +304,7 @@ function UsersTab() {
       )}
 
       {editing && (
-        <EditUserModal user={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
+        <EditUserModal user={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />
       )}
     </div>
   );
@@ -337,8 +331,8 @@ function EditUserModal({ user, onClose, onSaved }: { user: AdminUserRow; onClose
         role,
       });
       onSaved();
-    } catch (e: any) {
-      setError(e.message);
+    } catch (reason) {
+      setError(messageOf(reason));
       setSaving(false);
     }
   };
@@ -373,30 +367,13 @@ function EditUserModal({ user, onClose, onSaved }: { user: AdminUserRow; onClose
 
 // ============================================================ Sessions
 function SessionsTab() {
-  const [sessions, setSessions] = useState<AdminSessionRow[]>([]);
   const [suspiciousOnly, setSuspiciousOnly] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const load = useCallback(() => adminApi.sessions(suspiciousOnly), [suspiciousOnly]);
+  const { data, error, run } = useAdminData(load);
+  const sessions = data?.sessions ?? [];
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await adminApi.sessions(suspiciousOnly);
-      setSessions(res.sessions);
-    } catch (e: any) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [suspiciousOnly]);
-
-  useEffect(() => { load(); }, [load]);
-
-  const onDelete = async (id: string) => {
-    if (!confirm('Delete this run record? (Removes it from analytics.)')) return;
-    await adminApi.deleteSession(id);
-    load();
+  const onDelete = (id: string) => {
+    if (confirm('Delete this run record? (Removes it from analytics.)')) void run(() => adminApi.deleteSession(id));
   };
 
   return (
@@ -408,16 +385,18 @@ function SessionsTab() {
         </label>
       </div>
       {error && <ErrorBox message={error} />}
-      {loading ? <Loading /> : (
+      {!data ? !error && <Loading /> : (
         <div className="admin-table-wrap">
           <table className="admin-table">
             <thead>
-              <tr><th>Pilot</th><th>Distance</th><th>Cargo</th><th>Coins</th><th>XP</th><th>When</th><th>Flag</th><th></th></tr>
+              <tr><th>Pilot</th><th>Score</th><th>Distance</th><th>Cargo</th><th>Coins</th><th>XP</th><th>When</th><th>Flag</th><th></th></tr>
             </thead>
             <tbody>
               {sessions.map((s) => (
                 <tr key={s.id} className={s.suspicious ? 'flagged' : ''}>
                   <td>{s.username || s.userId.slice(0, 8)}</td>
+                  {/* Runs from before scores were stored have none. */}
+                  <td>{s.score ? fmt(s.score) : '—'}</td>
                   <td>{fmt(s.distance)}</td>
                   <td>{fmt(s.cargoCollected)}</td>
                   <td>{fmt(s.coinsEarned)}</td>
@@ -427,7 +406,7 @@ function SessionsTab() {
                   <td><button className="admin-btn tiny danger" onClick={() => onDelete(s.id)}>Del</button></td>
                 </tr>
               ))}
-              {sessions.length === 0 && <tr><td colSpan={8} className="admin-empty">No runs to show.</td></tr>}
+              {sessions.length === 0 && <tr><td colSpan={9} className="admin-empty">No runs to show.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -438,29 +417,14 @@ function SessionsTab() {
 
 // ============================================================ Claims
 function ClaimsTab() {
-  const [claims, setClaims] = useState<AdminClaimRow[]>([]);
   const [status, setStatus] = useState('all');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const load = useCallback(() => adminApi.claims(status), [status]);
+  const { data, error, run } = useAdminData(load);
+  const claims = data?.claims ?? [];
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await adminApi.claims(status);
-      setClaims(res.claims);
-    } catch (e: any) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [status]);
-
-  useEffect(() => { load(); }, [load]);
-
-  const moderate = async (id: string, next: 'approved' | 'rejected') => {
-    await adminApi.moderateClaim(id, next);
-    load();
+  const onReject = (claim: AdminClaimRow) => {
+    const question = `Reject this claim and give ${claim.username || 'the pilot'} ${fmt(claim.amount)} credits back? This cannot be undone.`;
+    if (confirm(question)) void run(() => adminApi.moderateClaim(claim.id, 'rejected'));
   };
 
   return (
@@ -473,7 +437,7 @@ function ClaimsTab() {
         </div>
       </div>
       {error && <ErrorBox message={error} />}
-      {loading ? <Loading /> : (
+      {!data ? !error && <Loading /> : (
         <div className="admin-table-wrap">
           <table className="admin-table">
             <thead>
@@ -490,8 +454,8 @@ function ClaimsTab() {
                   <td>{c.claimed ? '✓ claimed' : '—'}</td>
                   <td>{shortDate(c.createdAt)}</td>
                   <td className="admin-row-actions">
-                    <button className="admin-btn tiny" disabled={c.status === 'approved'} onClick={() => moderate(c.id, 'approved')}>Approve</button>
-                    <button className="admin-btn tiny danger" disabled={c.status === 'rejected'} onClick={() => moderate(c.id, 'rejected')}>Reject</button>
+                    <button className="admin-btn tiny" disabled={c.status !== 'pending'} onClick={() => void run(() => adminApi.moderateClaim(c.id, 'approved'))}>Approve</button>
+                    <button className="admin-btn tiny danger" disabled={c.status === 'rejected' || c.claimed} onClick={() => onReject(c)}>Reject</button>
                   </td>
                 </tr>
               ))}
@@ -507,8 +471,7 @@ function ClaimsTab() {
 
 // ============================================================ Config
 function ConfigTab() {
-  const [cfg, setCfg] = useState<GameConfig>({ ...DEFAULT_GAME_CONFIG });
-  const [loading, setLoading] = useState(true);
+  const [cfg, setCfg] = useState<GameConfig | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -516,12 +479,14 @@ function ConfigTab() {
   useEffect(() => {
     adminApi.getConfig()
       .then((r) => setCfg({ ...DEFAULT_GAME_CONFIG, ...r.config }))
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
+      .catch((reason) => setError(messageOf(reason)));
   }, []);
 
-  const num = (key: keyof GameConfig) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setCfg((c) => ({ ...c, [key]: Number(e.target.value) }));
+  // Without the live values there is nothing safe to edit: saving would overwrite them with defaults.
+  if (!cfg) return error ? <ErrorBox message={error} /> : <Loading />;
+
+  const num = (key: keyof GameConfig) => (e: ChangeEvent<HTMLInputElement>) =>
+    setCfg({ ...cfg, [key]: Number(e.target.value) });
 
   const save = async () => {
     setSaving(true);
@@ -532,14 +497,12 @@ function ConfigTab() {
       setCfg({ ...DEFAULT_GAME_CONFIG, ...r.config });
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
-    } catch (e: any) {
-      setError(e.message);
+    } catch (reason) {
+      setError(messageOf(reason));
     } finally {
       setSaving(false);
     }
   };
-
-  if (loading) return <Loading />;
 
   const fields: { key: keyof GameConfig; label: string; hint: string }[] = [
     { key: 'shieldUpgradeBaseCost', label: 'Shield upgrade base cost', hint: 'cost = level × this' },
@@ -567,7 +530,7 @@ function ConfigTab() {
             <input
               type="checkbox"
               checked={cfg.maintenanceMode}
-              onChange={(e) => setCfg((c) => ({ ...c, maintenanceMode: e.target.checked }))}
+              onChange={(e) => setCfg({ ...cfg, maintenanceMode: e.target.checked })}
             />
             <span style={{ marginLeft: '12px', fontSize: '0.9rem', color: 'var(--a-text)' }}>
               {cfg.maintenanceMode ? 'Enabled' : 'Disabled'}

@@ -6,22 +6,24 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:test": "vite build --outDir dist-e2e",
+    "preview": "vite preview",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "typecheck": "tsc -b",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource/orbitron": "^6.0.0",
     "@tanstack/react-query": "^5.101.0",
-    "@telegram-apps/sdk": "^3.11.8",
     "framer-motion": "^12.40.0",
     "lucide-react": "^1.17.0",
     "phaser": "^4.1.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
-    "react-router-dom": "^7.3.0",
     "shared": "*",
     "socket.io-client": "^4.8.3",
     "viem": "^2.52.2",
-    "wagmi": "^2.19.5",
+    "wagmi": "^3.7.12",
     "zustand": "^5.0.14"
   },
   "devDependencies": {
@@ -37,6 +39,6 @@
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.59.2",
     "vite": "^8.0.12",
-    "vite-plugin-node-polyfills": "^0.28.0"
+    "vitest": "^5.1.2"
   }
 }
