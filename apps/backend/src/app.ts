@@ -1,0 +1,51 @@
+import cors from 'cors';
+import express from 'express';
+import http from 'http';
+import { Server } from 'socket.io';
+import { rateLimit } from './lib/rateLimit';
+import adminRouter from './routes/admin';
+import { boardRouter } from './routes/board';
+import { playersRouter } from './routes/players';
+import rewardsRouter from './routes/rewards';
+import shipRouter from './routes/ship';
+
+const MINUTE = 60_000;
+
+export function createServer() {
+  const app = express();
+  const server = http.createServer(app);
+  const io = new Server(server, { cors: { origin: '*', methods: ['GET', 'POST'] } });
+
+  // Render puts one proxy in front of the app; without this every visitor shares one IP.
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+  app.use(cors({ maxAge: 86_400 }));
+  app.use(express.json({ limit: '20kb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  app.use('/api/admin/login', rateLimit({ max: 10, windowMs: 15 * MINUTE }));
+  app.use('/api/admin', adminRouter);
+
+  app.use('/api', boardRouter);
+
+  const playerLimit = rateLimit({ max: 120, windowMs: MINUTE });
+  app.use('/api', playerLimit, playersRouter(io));
+  app.use('/api/ship', shipRouter);
+  app.use('/api/rewards', rewardsRouter);
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ success: false, message: 'Not found' });
+  });
+
+  // Broken JSON and other body errors end here instead of printing a stack trace to the caller.
+  app.use((error: { status?: number }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    const status = error.status && error.status < 500 ? error.status : 500;
+    if (status === 500) console.error('Request failed:', error);
+    res.status(status).json({ success: false, message: status === 500 ? 'Server error' : 'Invalid request' });
+  });
+
+  return { app, server, io };
+}

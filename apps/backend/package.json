@@ -1,12 +1,15 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "API and live feed for Space Cargo Runner",
+  "main": "dist/index.js",
   "scripts": {
-    "dev": "nodemon src/index.ts",
-    "build": "npx prisma generate && npx prisma db push --accept-data-loss && tsc",
-    "start": "node dist/index.js"
+    "dev": "tsx watch src/index.ts",
+    "build": "prisma generate && prisma db push && tsc",
+    "start": "node dist/index.js",
+    "typecheck": "prisma generate && tsc --noEmit",
+    "test": "node --import tsx --test test/api.test.ts",
+    "start:test": "tsx src/index.ts"
   },
   "keywords": [],
   "author": "",
@@ -18,17 +21,14 @@
     "dotenv": "^16.4.7",
     "ethers": "^6.13.0",
     "express": "^4.21.2",
-    "pg": "^8.13.3",
     "prisma": "^5.22.0",
-    "shared": "*",
     "socket.io": "^4.8.1"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^25.9.3",
-    "nodemon": "^3.1.14",
-    "ts-node": "^10.9.2",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   }
 }

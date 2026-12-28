@@ -1,18 +1,11 @@
-import { Router, Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
 import { ethers } from 'ethers';
+import { Router } from 'express';
+import { readClaimNonce } from '../lib/chain';
 import { getGameConfig } from '../lib/config';
+import { isUuid } from '../lib/players';
+import { prisma } from '../lib/prisma';
 
 const router = Router();
-const prisma = new PrismaClient();
-
-// EIP-712 domain and types for signing reward claims
-const EIP712_DOMAIN = {
-  name: 'SpaceCargoToken',
-  version: '1',
-  chainId: parseInt(process.env.CHAIN_ID || '34'),
-  verifyingContract: process.env.TOKEN_CONTRACT_ADDRESS || '0x0000000000000000000000000000000000000000',
-};
 
 const EIP712_TYPES = {
   Reward: [
@@ -22,165 +15,139 @@ const EIP712_TYPES = {
   ],
 };
 
-// Minimum coins required to claim (matches contract's 100 token minimum)
-const MIN_CLAIM_AMOUNT = 100;
-
 /**
- * POST /api/rewards/sign
- * Body: { userId: string, amount: number }
- * 
- * Validates the user has enough coins, deducts from DB,
- * signs an EIP-712 message, and returns the signature for on-chain claim.
+ * POST /api/rewards/sign { userId, amount }
+ *
+ * Takes the credits and returns a signature the player uses to mint tokens. The
+ * contract accepts one signature per nonce, so while a claim is unused the same
+ * claim is returned again instead of taking more credits.
  */
-router.post('/sign', async (req: Request, res: Response): Promise<void> => {
+router.post('/sign', async (req, res) => {
+  const { userId, amount } = req.body;
+  if (!isUuid(userId) || !Number.isSafeInteger(amount) || amount <= 0) {
+    res.status(400).json({ error: 'Missing or invalid userId or amount' });
+    return;
+  }
+
+  const serverKey = process.env.GAME_SERVER_PRIVATE_KEY;
+  const contractAddress = process.env.TOKEN_CONTRACT_ADDRESS;
+  if (!serverKey || !contractAddress) {
+    console.error('GAME_SERVER_PRIVATE_KEY or TOKEN_CONTRACT_ADDRESS is not set');
+    res.status(503).json({ error: 'Withdrawals are not available right now' });
+    return;
+  }
+
   try {
-    const { userId, amount } = req.body;
-
-    if (!userId || !amount || typeof amount !== 'number') {
-      res.status(400).json({ error: 'Missing or invalid userId/amount' });
+    const config = await getGameConfig();
+    if (config.maintenanceMode) {
+      res.status(503).json({ error: 'Withdrawals are paused for maintenance' });
       return;
     }
 
-    const cfg = await getGameConfig(prisma);
-    const minClaim = cfg.minClaimAmount || MIN_CLAIM_AMOUNT;
-    if (amount < minClaim) {
-      res.status(400).json({ error: `Minimum claim amount is ${minClaim} coins` });
-      return;
-    }
-
-    const serverPrivateKey = process.env.GAME_SERVER_PRIVATE_KEY;
-    if (!serverPrivateKey) {
-      console.error('GAME_SERVER_PRIVATE_KEY not configured');
-      res.status(500).json({ error: 'Server signing not configured' });
-      return;
-    }
-
-    // Fetch user and validate
     const user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
-      res.status(404).json({ error: 'User not found' });
+      res.status(404).json({ error: 'Pilot not found' });
+      return;
+    }
+    if (user.banned) {
+      res.status(403).json({ error: 'This pilot is banned' });
+      return;
+    }
+    const wallet = user.walletAddress;
+    if (!wallet) {
+      res.status(400).json({ error: 'Link a wallet first' });
       return;
     }
 
-    if (!user.walletAddress) {
-      res.status(400).json({ error: 'No wallet connected. Connect a wallet first.' });
-      return;
-    }
+    const nonce = await readClaimNonce(wallet);
 
-    if (user.coins < amount) {
-      res.status(400).json({ error: 'Insufficient coins', available: user.coins });
-      return;
-    }
-
-    // Read current nonce from the smart contract
-    const provider = new ethers.JsonRpcProvider(process.env.RPC_URL || 'https://mainnet-rpc.scai.network');
-    const contractAddress = process.env.TOKEN_CONTRACT_ADDRESS;
-    if (!contractAddress) {
-      res.status(500).json({ error: 'Token contract address not configured' });
-      return;
-    }
-
-    // Minimal ABI just for reading nonces
-    const nonceAbi = ['function nonces(address) view returns (uint256)'];
-    const contract = new ethers.Contract(contractAddress, nonceAbi, provider);
-    const nonce = await contract.nonces(user.walletAddress);
-
-    // Convert coins to token amount (18 decimals)
-    const tokenAmount = ethers.parseEther(amount.toString());
-
-    // Atomically deduct coins and create claim record
-    const [updatedUser, claim] = await prisma.$transaction([
-      prisma.user.update({
-        where: { id: userId },
-        data: { coins: { decrement: amount } },
-      }),
-      prisma.rewardClaim.create({
-        data: {
-          userId,
-          walletAddress: user.walletAddress,
-          amount,
-          nonce: Number(nonce),
-          signature: '', // Will be filled below
-          claimed: false,
-        },
-      }),
-    ]);
-
-    // Sign the EIP-712 message
-    const signer = new ethers.Wallet(serverPrivateKey);
-    const signature = await signer.signTypedData(EIP712_DOMAIN, EIP712_TYPES, {
-      player: user.walletAddress,
-      amount: tokenAmount,
-      nonce: nonce,
+    // Claims with a lower nonce than the contract's have been used.
+    await prisma.rewardClaim.updateMany({
+      where: { walletAddress: wallet, nonce: { lt: nonce }, status: { not: 'rejected' }, claimed: false },
+      data: { claimed: true },
     });
 
-    // Update claim record with signature
-    await prisma.rewardClaim.update({
-      where: { id: claim.id },
-      data: { signature },
-    });
+    const openClaim = {
+      where: { userId, walletAddress: wallet, nonce, claimed: false, status: 'approved', signature: { not: '' } },
+      orderBy: { createdAt: 'desc' as const },
+    };
+    const open = await prisma.rewardClaim.findFirst(openClaim);
+    const respond = (claim: { amount: number; tokenAmount: string; signature: string; reissued: boolean; coins: number }) =>
+      res.json({
+        success: true,
+        amount: claim.amount,
+        tokenAmount: claim.tokenAmount,
+        nonce,
+        signature: claim.signature,
+        walletAddress: wallet,
+        remainingCoins: claim.coins,
+        reissued: claim.reissued,
+      });
 
-    res.json({
-      success: true,
-      amount: amount,
-      tokenAmount: tokenAmount.toString(),
-      nonce: Number(nonce),
-      signature,
-      walletAddress: user.walletAddress,
-      remainingCoins: updatedUser.coins,
+    const sign = async (coins: number) => {
+      const tokenAmount = ethers.parseEther(String(coins * config.coinToTokenRate));
+      const domain = {
+        name: 'SpaceCargoToken',
+        version: '1',
+        chainId: parseInt(process.env.CHAIN_ID || '34', 10),
+        verifyingContract: contractAddress,
+      };
+      const signature = await new ethers.Wallet(serverKey).signTypedData(domain, EIP712_TYPES, { player: wallet, amount: tokenAmount, nonce });
+      return { tokenAmount: tokenAmount.toString(), signature };
+    };
+
+    if (open) {
+      respond({ amount: open.amount, coins: user.coins, reissued: true, ...(await sign(open.amount)) });
+      return;
+    }
+
+    if (amount < config.minClaimAmount) {
+      res.status(400).json({ error: `Minimum withdrawal is ${config.minClaimAmount} credits` });
+      return;
+    }
+
+    // Sign first: if signing fails, no credits have been taken.
+    const signed = await sign(amount);
+    const result = await prisma.$transaction(async (tx) => {
+      // The row lock makes a second request wait here, then find the claim made by the first.
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+      if (await tx.rewardClaim.findFirst(openClaim)) return 'exists' as const;
+      const paid = await tx.user.updateMany({ where: { id: userId, coins: { gte: amount } }, data: { coins: { decrement: amount } } });
+      if (paid.count === 0) return 'poor' as const;
+      await tx.rewardClaim.create({ data: { userId, walletAddress: wallet, amount, nonce, signature: signed.signature } });
+      return 'paid' as const;
     });
-  } catch (error: any) {
-    console.error('Error signing reward:', error);
-    res.status(500).json({ error: 'Failed to sign reward claim' });
+    if (result === 'poor') {
+      res.status(400).json({ error: 'Not enough credits', available: user.coins });
+      return;
+    }
+    if (result === 'exists') {
+      res.status(409).json({ error: 'A withdrawal is already being prepared. Try again in a moment.' });
+      return;
+    }
+    respond({ amount, coins: user.coins - amount, reissued: false, ...signed });
+  } catch (error) {
+    console.error('Reward signing error:', error);
+    res.status(500).json({ error: 'Could not prepare the withdrawal. No credits were taken.' });
   }
 });
 
-/**
- * GET /api/rewards/nonce/:walletAddress
- * Returns the current on-chain nonce for a wallet address.
- */
-router.get('/nonce/:walletAddress', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const walletAddress = req.params.walletAddress as string;
-
-    if (!walletAddress || !ethers.isAddress(walletAddress)) {
-      res.status(400).json({ error: 'Invalid wallet address' });
-      return;
-    }
-
-    const contractAddress = process.env.TOKEN_CONTRACT_ADDRESS;
-    if (!contractAddress) {
-      res.status(500).json({ error: 'Token contract address not configured' });
-      return;
-    }
-
-    const provider = new ethers.JsonRpcProvider(process.env.RPC_URL || 'https://mainnet-rpc.scai.network');
-    const nonceAbi = ['function nonces(address) view returns (uint256)'];
-    const contract = new ethers.Contract(contractAddress, nonceAbi, provider);
-    const nonce = await contract.nonces(walletAddress);
-
-    res.json({ walletAddress, nonce: Number(nonce) });
-  } catch (error: any) {
-    console.error('Error fetching nonce:', error);
-    res.status(500).json({ error: 'Failed to fetch nonce' });
+/** The caller's last claims. */
+router.get('/history/:userId', async (req, res) => {
+  if (!isUuid(req.params.userId)) {
+    res.status(400).json({ error: 'Invalid userId' });
+    return;
   }
-});
-
-/**
- * GET /api/rewards/history/:userId
- * Returns the claim history for a user.
- */
-router.get('/history/:userId', async (req: Request, res: Response): Promise<void> => {
   try {
-    const userId = req.params.userId as string;
     const claims = await prisma.rewardClaim.findMany({
-      where: { userId },
+      where: { userId: req.params.userId },
       orderBy: { createdAt: 'desc' },
       take: 20,
+      select: { id: true, amount: true, status: true, claimed: true, createdAt: true },
     });
     res.json({ claims });
-  } catch (error: any) {
-    console.error('Error fetching claim history:', error);
+  } catch (error) {
+    console.error('Claim history error:', error);
     res.status(500).json({ error: 'Failed to fetch claim history' });
   }
 });

@@ -1,34 +1,39 @@
-export interface ShipUpgrades {
-  engineLevel: number;
-  shieldLevel: number;
-  fuelLevel: number;
-  cargoBayLevel: number;
-  magnetLevel: number;
-}
-
-export interface PlayerStats {
+/** The pilot as their own browser sees them. `id` is a secret; other players only see `publicId`. */
+export interface PilotProfile {
   id: string;
-  telegramId?: string;
-  walletAddress?: string;
+  publicId?: string;
+  walletAddress?: string | null;
   username: string;
   coins: number;
   xp: number;
   highScore: number;
-  ship: ShipUpgrades;
 }
 
-// ===== Leaderboard =====
+export interface ShipLevels {
+  shieldLevel: number;
+  fuelLevel: number;
+}
+
+// ===== Leaderboard and live feed =====
 
 export type LeaderboardPeriod = 'weekly' | 'allTime';
 
+/** `id` is the pilot's public id. */
 export interface LeaderboardEntry {
   id: string;
   username: string;
   highScore: number;
   xp?: number;
-  rank?: number;
 }
 
+/** One finished run in the live feed: `highScore` is its score, `xp` what it earned. */
+export interface FeedItem {
+  id: string;
+  username: string;
+  xp: number;
+  highScore: number;
+  at?: string;
+}
 // ===== Game economy / difficulty config (admin-tunable) =====
 
 export interface GameConfig {
@@ -75,6 +80,7 @@ export interface AdminSessionRow {
   userId: string;
   username?: string;
   distance: number;
+  score?: number;
   cargoCollected: number;
   coinsEarned: number;
   xpEarned: number;

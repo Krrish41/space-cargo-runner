@@ -17,6 +17,9 @@ CREATE INDEX IF NOT EXISTS "User_createdAt_idx" ON "User" ("createdAt");
 CREATE INDEX IF NOT EXISTS "GameSession_userId_idx" ON "GameSession" ("userId");
 CREATE INDEX IF NOT EXISTS "GameSession_createdAt_idx" ON "GameSession" ("createdAt");
 
+-- The final score of a run. Runs saved before this column existed have 0.
+ALTER TABLE "GameSession" ADD COLUMN IF NOT EXISTS "score" INTEGER NOT NULL DEFAULT 0;
+
 -- 3. RewardClaim: moderation status.
 ALTER TABLE "RewardClaim" ADD COLUMN IF NOT EXISTS "status" TEXT NOT NULL DEFAULT 'approved';
 CREATE INDEX IF NOT EXISTS "RewardClaim_userId_idx" ON "RewardClaim" ("userId");

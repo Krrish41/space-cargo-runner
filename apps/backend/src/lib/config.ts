@@ -1,13 +1,7 @@
-import { PrismaClient } from '@prisma/client';
+import type { GameConfig } from '@prisma/client';
+import { prisma } from './prisma';
 
-/**
- * Accessor for the singleton GameConfig row. Falls back to sane defaults if the
- * row/table doesn't exist yet (e.g. migration not applied), so gameplay routes
- * never hard-fail on a missing config.
- */
-
-const DEFAULTS = {
-  id: 'singleton',
+export const CONFIG_DEFAULTS = {
   shieldUpgradeBaseCost: 150,
   fuelUpgradeBaseCost: 125,
   minClaimAmount: 100,
@@ -17,50 +11,65 @@ const DEFAULTS = {
   maintenanceMode: false,
 };
 
-export type GameConfigRow = typeof DEFAULTS;
+export type GameConfigValues = typeof CONFIG_DEFAULTS;
 
-export async function getGameConfig(prisma: PrismaClient): Promise<GameConfigRow> {
+// Whole-number columns need whole numbers, and a scale of 0 would stop the game.
+const LIMITS = {
+  shieldUpgradeBaseCost: { min: 1, max: 1_000_000, whole: true },
+  fuelUpgradeBaseCost: { min: 1, max: 1_000_000, whole: true },
+  // The token contract refuses claims below 100 tokens.
+  minClaimAmount: { min: 100, max: 1_000_000, whole: true },
+  coinToTokenRate: { min: 1, max: 1000, whole: true },
+  difficultySpeedScale: { min: 0.1, max: 5, whole: false },
+  difficultySpawnScale: { min: 0.1, max: 5, whole: false },
+} as const;
+
+const CACHE_MS = 30_000;
+let cache: { values: GameConfigValues; expiresAt: number } | null = null;
+
+function pick(row: GameConfig): GameConfigValues {
+  return {
+    shieldUpgradeBaseCost: row.shieldUpgradeBaseCost,
+    fuelUpgradeBaseCost: row.fuelUpgradeBaseCost,
+    minClaimAmount: row.minClaimAmount,
+    coinToTokenRate: row.coinToTokenRate,
+    difficultySpeedScale: row.difficultySpeedScale,
+    difficultySpawnScale: row.difficultySpawnScale,
+    maintenanceMode: row.maintenanceMode,
+  };
+}
+
+/** Admin-tunable settings. Falls back to the defaults if the table cannot be read. */
+export async function getGameConfig(): Promise<GameConfigValues> {
+  if (cache && cache.expiresAt > Date.now()) return cache.values;
   try {
-    const anyPrisma = prisma as any;
-    let cfg = await anyPrisma.gameConfig.findUnique({ where: { id: 'singleton' } });
-    if (!cfg) {
-      cfg = await anyPrisma.gameConfig.create({ data: { id: 'singleton' } });
-    }
-    return cfg as GameConfigRow;
-  } catch (e) {
-    // Table may not exist yet (pre-migration) — degrade gracefully.
-    return { ...DEFAULTS };
+    const row = await prisma.gameConfig.findUnique({ where: { id: 'singleton' } });
+    const values = row ? pick(row) : { ...CONFIG_DEFAULTS };
+    cache = { values, expiresAt: Date.now() + CACHE_MS };
+    return values;
+  } catch (error) {
+    console.error('Config read failed, using defaults:', error);
+    return { ...CONFIG_DEFAULTS };
   }
 }
 
-export async function updateGameConfig(
-  prisma: PrismaClient,
-  patch: Partial<Omit<GameConfigRow, 'id'>>
-): Promise<GameConfigRow> {
-  const anyPrisma = prisma as any;
-  const data: Record<string, unknown> = {};
-  const numericKeys = [
-    'shieldUpgradeBaseCost',
-    'fuelUpgradeBaseCost',
-    'minClaimAmount',
-    'coinToTokenRate',
-    'difficultySpeedScale',
-    'difficultySpawnScale',
-  ] as const;
-
-  for (const key of numericKeys) {
-    if (patch[key] !== undefined && patch[key] !== null && !Number.isNaN(Number(patch[key]))) {
-      data[key] = Number(patch[key]);
-    }
+export async function updateGameConfig(patch: Record<string, unknown>): Promise<GameConfigValues> {
+  const data: Partial<GameConfigValues> = {};
+  for (const [key, limit] of Object.entries(LIMITS) as [keyof typeof LIMITS, (typeof LIMITS)[keyof typeof LIMITS]][]) {
+    const raw = patch[key];
+    if (raw === undefined || raw === null || raw === '') continue;
+    const value = Number(raw);
+    if (!Number.isFinite(value)) continue;
+    const clamped = Math.min(limit.max, Math.max(limit.min, value));
+    data[key] = limit.whole ? Math.round(clamped) : clamped;
   }
-  if (typeof patch.maintenanceMode === 'boolean') {
-    data.maintenanceMode = patch.maintenanceMode;
-  }
+  if (typeof patch.maintenanceMode === 'boolean') data.maintenanceMode = patch.maintenanceMode;
 
-  const cfg = await anyPrisma.gameConfig.upsert({
+  const row = await prisma.gameConfig.upsert({
     where: { id: 'singleton' },
     create: { id: 'singleton', ...data },
     update: data,
   });
-  return cfg as GameConfigRow;
+  cache = null;
+  return pick(row);
 }

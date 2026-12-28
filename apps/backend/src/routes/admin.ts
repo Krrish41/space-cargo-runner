@@ -1,38 +1,31 @@
-import { Router, Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
-import {
-  requireAdmin,
-  verifyAdminPassword,
-  issueToken,
-  isAdminConfigured,
-} from '../lib/adminAuth';
+import { Prisma } from '@prisma/client';
+import { Request, Response, Router } from 'express';
+import { isAdminConfigured, issueToken, requireAdmin, verifyAdminPassword } from '../lib/adminAuth';
+import { readClaimNonce } from '../lib/chain';
 import { getGameConfig, updateGameConfig } from '../lib/config';
+import { cleanUsername } from '../lib/players';
+import { prisma } from '../lib/prisma';
 
 const router = Router();
-const prisma = new PrismaClient();
-// The generated Prisma client in this repo may predate the admin migration
-// (role/banned/status/GameConfig). We access those through a loosely-typed
-// alias so the admin surface compiles both before and after `prisma generate`.
-// Every field used here exists in schema.prisma and is valid once generated.
-const db = prisma as any;
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 
+const pageOf = (req: Request, max: number) => ({
+  take: Math.min(max, Math.max(1, parseInt(String(req.query.take), 10) || 50)),
+  skip: Math.max(0, parseInt(String(req.query.skip), 10) || 0),
+});
+
 // ---- Anti-cheat heuristic ------------------------------------------------
-// A single run is flagged if its numbers exceed what the client can plausibly
-// produce. These bounds mirror the /api/user/sync validation caps.
-function inspectSession(s: {
-  distance: number;
-  coinsEarned: number;
-  xpEarned: number;
-  cargoCollected: number;
-}): { suspicious: boolean; reason?: string } {
+// Flags runs whose numbers the game cannot produce. New runs are also checked on
+// the way in (lib/runs.ts); this mainly catches rows saved before that existed.
+function inspectSession(s: { distance: number; coinsEarned: number; cargoCollected: number }): {
+  suspicious: boolean;
+  reason?: string;
+} {
   if (s.distance > 200000) return { suspicious: true, reason: 'Distance exceeds plausible maximum' };
-  if (s.coinsEarned > 4000) return { suspicious: true, reason: 'Coin haul exceeds plausible maximum' };
-  if (s.cargoCollected > 800) return { suspicious: true, reason: 'Cargo count exceeds plausible maximum' };
-  // Coins should roughly track cargo collection; a huge coin:cargo ratio is odd.
-  if (s.cargoCollected === 0 && s.coinsEarned > 200) {
-    return { suspicious: true, reason: 'Coins earned with zero cargo collected' };
+  // 20 credits per cargo is the most a pickup gives, plus the one-time mission bonus.
+  if (s.coinsEarned > s.cargoCollected * 20 + 120) {
+    return { suspicious: true, reason: 'More coins than the cargo collected can give' };
   }
   return { suspicious: false };
 }
@@ -87,31 +80,29 @@ router.get('/analytics', async (_req: Request, res: Response): Promise<void> => 
       recentSignups,
       recentSessions,
     ] = await Promise.all([
-      db.user.count(),
-      db.gameSession.count(),
-      db.gameSession.count({ where: { createdAt: { gte: since1d } } }),
-      db.gameSession.findMany({ where: { createdAt: { gte: since1d } }, select: { userId: true }, distinct: ['userId'] }),
-      db.gameSession.findMany({ where: { createdAt: { gte: since7d } }, select: { userId: true }, distinct: ['userId'] }),
-      db.user.aggregate({ _sum: { coins: true } }),
-      db.gameSession.aggregate({ _sum: { coinsEarned: true } }),
-      db.rewardClaim.aggregate({ _sum: { amount: true }, where: { status: { not: 'rejected' } } }),
-      db.rewardClaim.count({ where: { status: 'pending' } }),
-      db.user.findFirst({ orderBy: { highScore: 'desc' }, select: { highScore: true } }),
-      db.user.findMany({ where: { createdAt: { gte: since7d } }, select: { createdAt: true } }),
-      db.gameSession.findMany({ where: { createdAt: { gte: since7d } }, select: { createdAt: true } }),
+      prisma.user.count(),
+      prisma.gameSession.count(),
+      prisma.gameSession.count({ where: { createdAt: { gte: since1d } } }),
+      prisma.gameSession.groupBy({ by: ['userId'], where: { createdAt: { gte: since1d } } }),
+      prisma.gameSession.groupBy({ by: ['userId'], where: { createdAt: { gte: since7d } } }),
+      prisma.user.aggregate({ _sum: { coins: true } }),
+      prisma.gameSession.aggregate({ _sum: { coinsEarned: true } }),
+      prisma.rewardClaim.aggregate({ _sum: { amount: true }, where: { status: { not: 'rejected' } } }),
+      prisma.rewardClaim.count({ where: { status: 'pending' } }),
+      prisma.user.findFirst({ orderBy: { highScore: 'desc' }, select: { highScore: true } }),
+      prisma.user.findMany({ where: { createdAt: { gte: since7d } }, select: { createdAt: true } }),
+      prisma.gameSession.findMany({ where: { createdAt: { gte: since7d } }, select: { createdAt: true } }),
     ]);
 
     const byDay = (rows: { createdAt: Date }[]) => {
-      const map: Record<string, number> = {};
-      for (let i = 6; i >= 0; i--) {
-        const d = new Date(now - i * DAY_MS).toISOString().slice(0, 10);
-        map[d] = 0;
+      const days = new Map<string, number>();
+      for (let i = 6; i >= 0; i--) days.set(new Date(now - i * DAY_MS).toISOString().slice(0, 10), 0);
+      for (const row of rows) {
+        const day = row.createdAt.toISOString().slice(0, 10);
+        const count = days.get(day);
+        if (count !== undefined) days.set(day, count + 1);
       }
-      for (const r of rows) {
-        const d = new Date(r.createdAt).toISOString().slice(0, 10);
-        if (d in map) map[d] += 1;
-      }
-      return Object.entries(map).map(([date, count]) => ({ date, count }));
+      return Array.from(days, ([date, count]) => ({ date, count }));
     };
 
     res.json({
@@ -120,9 +111,9 @@ router.get('/analytics', async (_req: Request, res: Response): Promise<void> => 
       activeUsersToday: activeToday.length,
       activeUsers7d: active7d.length,
       runsToday,
-      coinsInCirculation: coinAgg._sum?.coins || 0,
-      coinsEarnedAllTime: earnedAgg._sum?.coinsEarned || 0,
-      tokensClaimedAllTime: claimAgg._sum?.amount || 0,
+      coinsInCirculation: coinAgg._sum.coins || 0,
+      coinsEarnedAllTime: earnedAgg._sum.coinsEarned || 0,
+      tokensClaimedAllTime: claimAgg._sum.amount || 0,
       pendingClaims,
       topScore: topUser?.highScore || 0,
       signupsByDay: byDay(recentSignups),
@@ -140,43 +131,32 @@ router.get('/analytics', async (_req: Request, res: Response): Promise<void> => 
 
 router.get('/users', async (req: Request, res: Response): Promise<void> => {
   try {
-    const q = ((req.query.q as string) || '').trim().toLowerCase();
-    const take = Math.min(100, parseInt(req.query.take as string) || 50);
-    const skip = parseInt(req.query.skip as string) || 0;
-
-    const where = q
+    const q = String(req.query.q ?? '').trim().toLowerCase();
+    const where: Prisma.UserWhereInput = q
       ? {
           OR: [
             { usernameLowercase: { contains: q } },
-            { walletAddress: { contains: q } },
+            { walletAddress: { contains: q, mode: 'insensitive' } },
             { id: { contains: q } },
           ],
         }
       : {};
 
     const [rows, total] = await Promise.all([
-      db.user.findMany({
+      prisma.user.findMany({
         where,
         orderBy: { createdAt: 'desc' },
-        take,
-        skip,
+        ...pageOf(req, 100),
         select: {
           id: true, username: true, walletAddress: true, coins: true,
           xp: true, highScore: true, role: true, banned: true, createdAt: true,
           _count: { select: { sessions: true } },
         },
       }),
-      db.user.count({ where }),
+      prisma.user.count({ where }),
     ]);
 
-    res.json({
-      total,
-      users: rows.map((u: any) => ({
-        id: u.id, username: u.username, walletAddress: u.walletAddress,
-        coins: u.coins, xp: u.xp, highScore: u.highScore, role: u.role,
-        banned: u.banned, createdAt: u.createdAt, sessionCount: u._count?.sessions ?? 0,
-      })),
-    });
+    res.json({ total, users: rows.map(({ _count, ...user }) => ({ ...user, sessionCount: _count.sessions })) });
   } catch (error) {
     console.error('Admin users error:', error);
     res.status(500).json({ error: 'Failed to load users' });
@@ -187,21 +167,26 @@ router.get('/users', async (req: Request, res: Response): Promise<void> => {
 router.patch('/users/:id', async (req: Request, res: Response): Promise<void> => {
   try {
     const { coins, xp, highScore, role, banned, username } = req.body || {};
-    const data: Record<string, unknown> = {};
+    const data: Prisma.UserUpdateInput = {};
     if (coins !== undefined && Number.isFinite(Number(coins))) data.coins = Math.max(0, Math.floor(Number(coins)));
     if (xp !== undefined && Number.isFinite(Number(xp))) data.xp = Math.max(0, Math.floor(Number(xp)));
     if (highScore !== undefined && Number.isFinite(Number(highScore))) data.highScore = Math.max(0, Math.floor(Number(highScore)));
     if (role === 'player' || role === 'admin') data.role = role;
     if (typeof banned === 'boolean') data.banned = banned;
-    if (typeof username === 'string' && username.length >= 3 && username.length <= 20) {
-      data.username = username;
-      data.usernameLowercase = username.toLowerCase();
+    if (username !== undefined) {
+      const name = cleanUsername(username);
+      if (!name) {
+        res.status(400).json({ error: 'Use 3 to 20 letters, numbers, spaces, dots, dashes or underscores.' });
+        return;
+      }
+      data.username = name;
+      data.usernameLowercase = name.toLowerCase();
     }
 
-    const user = await db.user.update({ where: { id: String(req.params.id) }, data, include: { ship: true } });
+    const user = await prisma.user.update({ where: { id: String(req.params.id) }, data, include: { ship: true } });
     res.json({ success: true, user });
-  } catch (error: any) {
-    if (error.code === 'P2002') {
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       res.status(400).json({ error: 'Username already taken' });
       return;
     }
@@ -214,7 +199,7 @@ router.patch('/users/:id', async (req: Request, res: Response): Promise<void> =>
 router.post('/users/:id/ban', async (req: Request, res: Response): Promise<void> => {
   try {
     const banned = req.body?.banned !== false;
-    const user = await db.user.update({ where: { id: String(req.params.id) }, data: { banned } });
+    const user = await prisma.user.update({ where: { id: String(req.params.id) }, data: { banned } });
     res.json({ success: true, banned: user.banned });
   } catch (error) {
     console.error('Admin ban error:', error);
@@ -226,11 +211,11 @@ router.post('/users/:id/ban', async (req: Request, res: Response): Promise<void>
 router.delete('/users/:id', async (req: Request, res: Response): Promise<void> => {
   const id = String(req.params.id);
   try {
-    await db.$transaction([
-      db.gameSession.deleteMany({ where: { userId: id } }),
-      db.rewardClaim.deleteMany({ where: { userId: id } }),
-      db.ship.deleteMany({ where: { userId: id } }),
-      db.user.delete({ where: { id } }),
+    await prisma.$transaction([
+      prisma.gameSession.deleteMany({ where: { userId: id } }),
+      prisma.rewardClaim.deleteMany({ where: { userId: id } }),
+      prisma.ship.deleteMany({ where: { userId: id } }),
+      prisma.user.delete({ where: { id } }),
     ]);
     res.json({ success: true });
   } catch (error) {
@@ -245,27 +230,26 @@ router.delete('/users/:id', async (req: Request, res: Response): Promise<void> =
 
 router.get('/sessions', async (req: Request, res: Response): Promise<void> => {
   try {
-    const take = Math.min(200, parseInt(req.query.take as string) || 50);
-    const skip = parseInt(req.query.skip as string) || 0;
+    const { take, skip } = pageOf(req, 200);
     const suspiciousOnly = req.query.suspicious === 'true';
 
-    const rows = await db.gameSession.findMany({
+    const rows = await prisma.gameSession.findMany({
       orderBy: { createdAt: 'desc' },
       take: suspiciousOnly ? 500 : take,
       skip: suspiciousOnly ? 0 : skip,
       include: { user: { select: { username: true } } },
     });
 
-    let mapped = rows.map((s: any) => {
+    let mapped = rows.map((s) => {
       const verdict = inspectSession(s);
       return {
-        id: s.id, userId: s.userId, username: s.user?.username,
-        distance: s.distance, cargoCollected: s.cargoCollected,
+        id: s.id, userId: s.userId, username: s.user.username,
+        distance: s.distance, score: s.score, cargoCollected: s.cargoCollected,
         coinsEarned: s.coinsEarned, xpEarned: s.xpEarned,
         createdAt: s.createdAt, suspicious: verdict.suspicious, suspicionReason: verdict.reason,
       };
     });
-    if (suspiciousOnly) mapped = mapped.filter((s: any) => s.suspicious).slice(0, take);
+    if (suspiciousOnly) mapped = mapped.filter((s) => s.suspicious).slice(0, take);
 
     res.json({ sessions: mapped });
   } catch (error) {
@@ -276,7 +260,7 @@ router.get('/sessions', async (req: Request, res: Response): Promise<void> => {
 
 router.delete('/sessions/:id', async (req: Request, res: Response): Promise<void> => {
   try {
-    await db.gameSession.delete({ where: { id: String(req.params.id) } });
+    await prisma.gameSession.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });
   } catch (error) {
     console.error('Admin session delete error:', error);
@@ -290,20 +274,17 @@ router.delete('/sessions/:id', async (req: Request, res: Response): Promise<void
 
 router.get('/claims', async (req: Request, res: Response): Promise<void> => {
   try {
-    const status = req.query.status as string | undefined;
-    const take = Math.min(200, parseInt(req.query.take as string) || 50);
-    const where = status && status !== 'all' ? { status } : {};
-
-    const rows = await db.rewardClaim.findMany({
-      where,
+    const status = typeof req.query.status === 'string' ? req.query.status : 'all';
+    const rows = await prisma.rewardClaim.findMany({
+      where: status === 'all' ? {} : { status },
       orderBy: { createdAt: 'desc' },
-      take,
+      ...pageOf(req, 200),
       include: { user: { select: { username: true } } },
     });
 
     res.json({
-      claims: rows.map((c: any) => ({
-        id: c.id, userId: c.userId, username: c.user?.username,
+      claims: rows.map((c) => ({
+        id: c.id, userId: c.userId, username: c.user.username,
         walletAddress: c.walletAddress, amount: c.amount, nonce: c.nonce,
         status: c.status, claimed: c.claimed, createdAt: c.createdAt,
       })),
@@ -323,22 +304,53 @@ router.post('/claims/:id/moderate', async (req: Request, res: Response): Promise
       return;
     }
 
-    const claim = await db.rewardClaim.findUnique({ where: { id: String(req.params.id) } });
+    const claim = await prisma.rewardClaim.findUnique({ where: { id: String(req.params.id) } });
     if (!claim) {
       res.status(404).json({ error: 'Claim not found' });
       return;
     }
-
-    // Rejecting an unclaimed reward refunds the coins that were deducted at sign time.
-    if (status === 'rejected' && !claim.claimed && claim.status !== 'rejected') {
-      await db.$transaction([
-        db.user.update({ where: { id: claim.userId }, data: { coins: { increment: claim.amount } } }),
-        db.rewardClaim.update({ where: { id: claim.id }, data: { status } }),
-      ]);
-    } else {
-      await db.rewardClaim.update({ where: { id: claim.id }, data: { status } });
+    if (claim.status === status) {
+      res.json({ success: true, status });
+      return;
+    }
+    if (claim.status === 'rejected') {
+      // Its credits went back to the pilot, who can simply withdraw again.
+      res.status(409).json({ error: 'This claim was already refunded, so it cannot be approved again.' });
+      return;
+    }
+    if (status === 'approved') {
+      await prisma.rewardClaim.update({ where: { id: claim.id }, data: { status } });
+      res.json({ success: true, status });
+      return;
     }
 
+    // Rejecting refunds the credits. The contract is the only one that knows
+    // whether the tokens were already minted, so ask it first.
+    let used = claim.claimed;
+    if (!used) {
+      try {
+        used = (await readClaimNonce(claim.walletAddress)) > claim.nonce;
+      } catch (error) {
+        console.error('Claim nonce lookup failed:', error);
+        res.status(502).json({ error: 'Could not check the claim on-chain, so nothing was changed. Try again.' });
+        return;
+      }
+    }
+    if (used) {
+      await prisma.rewardClaim.update({ where: { id: claim.id }, data: { claimed: true } });
+      res.status(409).json({ error: 'These tokens were already claimed on-chain, so the credits cannot be refunded.' });
+      return;
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const changed = await tx.rewardClaim.updateMany({
+        where: { id: claim.id, status: { not: 'rejected' } },
+        data: { status },
+      });
+      if (changed.count === 1) {
+        await tx.user.update({ where: { id: claim.userId }, data: { coins: { increment: claim.amount } } });
+      }
+    });
     res.json({ success: true, status });
   } catch (error) {
     console.error('Admin claim moderate error:', error);
@@ -351,19 +363,12 @@ router.post('/claims/:id/moderate', async (req: Request, res: Response): Promise
 // =========================================================================
 
 router.get('/config', async (_req: Request, res: Response): Promise<void> => {
-  try {
-    const cfg = await getGameConfig(prisma);
-    res.json({ config: cfg });
-  } catch (error) {
-    console.error('Admin config get error:', error);
-    res.status(500).json({ error: 'Failed to load config' });
-  }
+  res.json({ config: await getGameConfig() });
 });
 
 router.put('/config', async (req: Request, res: Response): Promise<void> => {
   try {
-    const cfg = await updateGameConfig(prisma, req.body || {});
-    res.json({ success: true, config: cfg });
+    res.json({ success: true, config: await updateGameConfig(req.body || {}) });
   } catch (error) {
     console.error('Admin config update error:', error);
     res.status(500).json({ error: 'Failed to update config' });
