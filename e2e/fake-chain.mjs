@@ -7,12 +7,21 @@ import http from 'node:http';
 const BLOCK = `0x${'22'.repeat(32)}`;
 const word = (value) => `0x${BigInt(value).toString(16).padStart(64, '0')}`;
 
+/** Claims per wallet, as the contract counts them. */
+const nonces = new Map();
+const wallet = (address) => address.toLowerCase().slice(-40);
+
 const answers = {
   eth_chainId: () => '0x22',
   eth_blockNumber: () => '0x10',
   eth_call: ([{ data, input }]) => {
     const selector = (data ?? input).slice(0, 10);
-    return selector === '0x70a08231' ? word(250n * 10n ** 18n) : word(0); // balanceOf, otherwise nonces
+    if (selector === '0x70a08231') return word(250n * 10n ** 18n); // balanceOf
+    return word(nonces.get(wallet(data ?? input)) ?? 0); // nonces
+  },
+  eth_sendTransaction: ([{ from }]) => {
+    nonces.set(wallet(from), (nonces.get(wallet(from)) ?? 0) + 1);
+    return `0x${'ab'.repeat(32)}`;
   },
   eth_getTransactionReceipt: ([hash]) => ({
     transactionHash: hash, transactionIndex: '0x0', blockHash: BLOCK, blockNumber: '0x10', status: '0x1', type: '0x2',

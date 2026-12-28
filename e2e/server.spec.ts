@@ -1,51 +1,74 @@
 import { expect, test } from '@playwright/test';
 import { E2E_ADMIN_PASSWORD } from '../scripts/test-env.mjs';
-import { API, finishRun, goOnline, openGame, playFor, serverPilot, sleepServer, startQuietRun, state } from './helpers';
+import { API, flyRun, giveCredits, goOnline, openGame, serverPilot, sleepServer, state } from './helpers';
 
-test('a run is credited once, survives a reload, and shows on the leaderboard', async ({ page }) => {
+const pendingRuns = () => localStorage.getItem('scr:pendingRuns');
+
+test('the server plays a run again, credits it once, and shows it on the leaderboard', async ({ page }) => {
   await openGame(page);
   await goOnline(page);
-  await startQuietRun(page);
-  await playFor(page, 2000);
-  await finishRun(page, { coins: 30, cargo: 3 });
+  const run = await flyRun(page);
 
-  await expect.poll(async () => (await serverPilot(page)).coins).toBe(30);
+  await expect.poll(async () => (await serverPilot(page)).highScore).toBe(run.score);
   const saved = await serverPilot(page);
-  expect(saved.highScore).toBe(await state(page, (s) => s.lastRun?.score));
+  // The bonus of a mission can come on top, and both sides must agree on it.
+  await expect.poll(() => state(page, (s) => s.user.coins)).toBe(saved.coins);
+  expect(saved.coins).toBeGreaterThanOrEqual(run.coins);
 
   await page.reload();
   await goOnline(page);
-  expect((await serverPilot(page)).coins).toBe(30);
-  await expect(page.locator('.wallet-credits')).toContainText('30');
+  expect((await serverPilot(page)).coins).toBe(saved.coins);
+  await expect(page.locator('.wallet-credits')).toContainText(String(saved.coins));
 
-  // The other tests score runs too, so make sure this pilot is near the top.
+  // The other tests score runs too, so this pilot need not be on top.
   const board = page.waitForResponse(/\/api\/leaderboard\?period=weekly/);
   await page.getByRole('button', { name: 'Ranks' }).click();
   await page.getByRole('button', { name: 'Weekly' }).click();
   const body = await (await board).text();
   await expect(page.locator('.runner-list li').first()).toBeVisible();
-  // Pilot ids are what the server accepts as proof of identity, so they must never be public.
   expect(body).not.toContain(saved.id);
 });
 
-test('a run played while the server sleeps is kept and sent later', async ({ page }) => {
+test('a first run played while the server sleeps is kept and sent later', async ({ page }) => {
   const wake = await sleepServer(page);
   await openGame(page);
   await expect(page.getByText(/You can still play/)).toBeVisible();
-
-  await startQuietRun(page);
-  await playFor(page, 2000);
-  await finishRun(page, { coins: 20, cargo: 2 });
+  const run = await flyRun(page);
   await expect(page.getByText(/Saved on this device/)).toBeVisible();
 
   // Closing the tab must not lose it either.
   await page.reload();
-  await expect(page.locator('.wallet-credits')).toContainText('20');
+  await expect(page.locator('.wallet-credits')).toContainText(String(run.coins));
 
   await wake();
   await goOnline(page);
-  await expect.poll(async () => (await serverPilot(page)).coins).toBe(20);
-  expect(await page.evaluate(() => localStorage.getItem('scr:pendingRuns'))).toBe('[]');
+  await expect.poll(async () => (await serverPilot(page)).highScore).toBe(run.score);
+  expect(await page.evaluate(pendingRuns)).toBe('[]');
+});
+
+test('a returning pilot can play without the server for as long as there are tickets', async ({ page }) => {
+  await openGame(page);
+  await goOnline(page);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('scr:tickets') ?? '{}').tickets?.length)).toBe(10);
+  // A pilot of long standing, who may not hand in runs without a ticket any more.
+  const wake = await sleepServer(page);
+  await page.reload();
+  const run = await flyRun(page);
+
+  await page.evaluate(() => {
+    const stock = JSON.parse(localStorage.getItem('scr:tickets')!);
+    localStorage.setItem('scr:tickets', JSON.stringify({ ...stock, tickets: [] }));
+  });
+  await page.getByRole('button', { name: 'Return to menu' }).click();
+  const practice = await flyRun(page);
+  expect(practice.practice).toBe(true);
+  await expect(page.getByText(/Practice run/)).toBeVisible();
+  await expect(page.getByText(/Credits Earned/)).toBeHidden();
+
+  await wake();
+  await page.reload();
+  await goOnline(page);
+  await expect.poll(async () => (await serverPilot(page)).highScore).toBe(run.score);
 });
 
 test('a run is not credited twice when the answer gets lost', async ({ page }) => {
@@ -59,14 +82,13 @@ test('a run is not credited twice when the answer gets lost', async ({ page }) =
   });
   await openGame(page);
   await goOnline(page);
-  await startQuietRun(page);
-  await playFor(page, 2000);
-  await finishRun(page, { coins: 40, cargo: 4 });
+  await flyRun(page);
+  const shown = await state(page, (s) => s.user.coins);
 
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('scr:pendingRuns')), { timeout: 20_000 }).toBe('[]');
+  await expect.poll(() => page.evaluate(pendingRuns), { timeout: 20_000 }).toBe('[]');
   expect(lost).toBe(1);
-  expect((await serverPilot(page)).coins).toBe(40);
-  expect(await state(page, (s) => s.user.coins)).toBe(40);
+  expect((await serverPilot(page)).coins).toBe(shown);
+  expect(await state(page, (s) => s.user.coins)).toBe(shown);
 });
 
 test('another player sees a finished run in the live feed', async ({ page, browser }) => {
@@ -76,22 +98,15 @@ test('another player sees a finished run in the live feed', async ({ page, brows
   await openGame(other);
   await goOnline(other);
   const name = await state(page, (s) => s.user.username);
-  await startQuietRun(page);
-  await playFor(page, 1500);
-  await finishRun(page, { coins: 10, cargo: 1 });
+  await flyRun(page);
   await expect(other.locator('.comms-item', { hasText: name })).toHaveCount(1);
   await expect(other.locator('.comms-item', { hasText: name })).toContainText('now');
   await other.context().close();
 });
-
 test('upgrades cost what they say, and a refused one costs nothing', async ({ page }) => {
   await openGame(page);
   await goOnline(page);
-  const { id } = await serverPilot(page);
-  const { token } = await (await page.request.post(`${API}/api/admin/login`, { data: { password: E2E_ADMIN_PASSWORD } })).json();
-  await page.request.patch(`${API}/api/admin/users/${id}`, { data: { coins: 200 }, headers: { Authorization: `Bearer ${token}` } });
-  await page.reload();
-  await goOnline(page);
+  await giveCredits(page, 200);
 
   await page.getByRole('button', { name: 'Upgrades' }).click();
   const shield = page.locator('.upgrade-hull').getByRole('button');

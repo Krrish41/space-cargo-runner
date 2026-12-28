@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { MainScene } from '../apps/frontend/src/game/scenes/MainScene';
-import { finishRun, openGame, playFor, startQuietRun } from './helpers';
+import { crash, openGame, playFor, startQuietRun } from './helpers';
 
 test('the menu fits a phone and nothing is cut off sideways', async ({ page }) => {
   await openGame(page);
@@ -23,7 +23,7 @@ test('the menu fits a phone and nothing is cut off sideways', async ({ page }) =
 test('touch steers the ship, and the pause button works', async ({ page }) => {
   await openGame(page);
   await startQuietRun(page);
-  const shipX = () => page.evaluate(() => (window.__scr.game.scene.getScene('MainScene') as MainScene).ship.x);
+  const shipX = () => page.evaluate(() => (window.__scr.game.scene.getScene('MainScene') as MainScene).sim!.shipX);
   const start = await shipX();
   const { width, height } = page.viewportSize()!;
 
@@ -39,6 +39,6 @@ test('touch steers the ship, and the pause button works', async ({ page }) => {
   await page.getByRole('button', { name: 'Pause' }).tap();
   await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
   await page.getByRole('main').getByRole('button', { name: 'Resume' }).tap();
-  await finishRun(page);
+  await crash(page);
   await expect(page.getByRole('button', { name: 'Play again' })).toBeVisible();
 });
