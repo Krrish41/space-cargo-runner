@@ -5,6 +5,7 @@ import '@fontsource/orbitron/latin-700.css';
 import '@fontsource/orbitron/latin-900.css';
 import './index.css';
 import App from './App';
+import { preloadSprites } from './game/sprites';
 
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 
@@ -32,6 +33,15 @@ window.addEventListener('vite:preloadError', (event) => {
   event.preventDefault();
   window.location.reload();
 });
+
+if (!isAdminPage()) preloadSprites();
+
+// Keeps the game files for the next visit (src/sw.js). The dev server has no such file.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => undefined);
+  });
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
