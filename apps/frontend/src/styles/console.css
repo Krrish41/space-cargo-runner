@@ -1552,6 +1552,16 @@
   margin-bottom: 18px;
 }
 
+/* Always in view, however much the run has unlocked. */
+.game-over-panel > .button-row {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 0 -30px -30px;
+  padding: 14px 30px 20px;
+  background: linear-gradient(transparent, #0a0f18 14px);
+}
+
 .failure-reason {
   margin: 0;
   color: #ff5c5c;
@@ -1932,9 +1942,19 @@
     display: none !important;
   }
 
+  .player-id-panel .panel-label {
+    font-size: 0.68rem;
+    white-space: nowrap;
+  }
+
   .player-id-panel .credits-short {
     display: inline;
     color: var(--primary);
+  }
+
+  .game-over-panel > .button-row {
+    margin: 0 -16px -16px;
+    padding: 14px 16px 16px;
   }
 
   .player-id-panel .physical-btn {
@@ -2461,6 +2481,11 @@
 
   .game-over-panel p {
     margin: 0 0 6px;
+  }
+
+  .game-over-panel > .button-row {
+    margin: 0 -20px -12px;
+    padding: 10px 20px 12px;
   }
 
   .unlock-callout {

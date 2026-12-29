@@ -51,6 +51,10 @@ for (const [name, width, height] of [['a small phone', 360, 640], ['a phone held
     await page.getByRole('button', { name: 'Pause' }).tap();
     for (const button of ['Resume', 'Abort run', 'Sound', 'Music']) await reach(button);
     await page.getByRole('main').getByRole('button', { name: 'Resume' }).tap();
+    // A first good run unlocks a lot, which makes the report long.
+    await page.evaluate(() => {
+      Object.assign((window.__scr.game.scene.getScene('MainScene') as MainScene).sim!, { distance: 800, cargo: 12 });
+    });
     await crash(page);
     for (const button of ['Return to menu', 'Play again']) await reach(button);
   });
