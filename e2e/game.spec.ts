@@ -93,9 +93,12 @@ test('pausing stops the clock', async ({ page }) => {
   const before = await elapsed(page);
   await page.waitForTimeout(1500);
   expect(await elapsed(page)).toBe(before);
+  const resumed = Date.now();
   await page.getByRole('main').getByRole('button', { name: 'Resume' }).click();
   await playFor(page, 100);
-  expect(await elapsed(page)).toBeLessThan(before + 1200);
+  // The pause itself would add 1500 ms.
+  const played = (await elapsed(page)) - before;
+  expect(played).toBeLessThan(Date.now() - resumed + 500);
 });
 
 test('holding Space pauses once, and Escape resumes', async ({ page }) => {

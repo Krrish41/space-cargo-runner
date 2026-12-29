@@ -15,12 +15,13 @@ export default defineConfig({
   expect: { timeout: 8000 },
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  reporter: process.env.CI ? [['list'], ['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: E2E_SITE_URL,
     serviceWorkers: 'block',
     channel,
-    trace: 'retain-on-failure',
+    // Recording every test slows a small machine down, and a failed test runs twice there anyway.
+    trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
     launchOptions: { args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] },
   },
   projects: [

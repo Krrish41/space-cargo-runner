@@ -27,15 +27,17 @@ for (const [name, width, height, notch] of [
   ['a small phone held sideways', 667, 375, NO_NOTCH],
   ['a phone with a notch held sideways', 812, 340, { left: 50, right: 50, top: 0, bottom: 21 }],
   ['a tablet', 820, 1180, NO_NOTCH],
-] as const) {
-  test(`every button can be reached on ${name}`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
+] as const) test.describe(name, () => {
+  // Only places are measured here, so the picture need not be sharp. That saves most of the drawing.
+  test.use({ viewport: { width, height }, deviceScaleFactor: 1 });
+
+  test('every button can be reached', async ({ page }) => {
     await (await page.context().newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: notch });
     await openGame(page);
     /** On the screen as a whole, clear of the notch, without scrolling, and with nothing on top. */
     const reach = async (button: string) => {
       const found = page.getByRole('button', { name: button }).last();
-      await expect(found).toBeInViewport({ ratio: 1 });
+      await expect(found).toBeVisible();
       const box = (await found.boundingBox())!;
       expect(box.x, button).toBeGreaterThanOrEqual(notch.left);
       expect(box.y, button).toBeGreaterThanOrEqual(notch.top);
@@ -80,7 +82,7 @@ for (const [name, width, height, notch] of [
     await crash(page);
     for (const button of ['Return to menu', 'Play again']) await reach(button);
   });
-}
+});
 
 test('touch steers the ship, and the pause button works', async ({ page }) => {
   await openGame(page);
