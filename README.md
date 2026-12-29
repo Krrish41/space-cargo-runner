@@ -117,7 +117,7 @@ Wallet connection is optional and primarily used for withdrawing in-game credits
 
 **SecureChain Network Details:**
 ```
-Network Name: SCAI Mainnet
+Network Name: SecureChain Mainnet
 RPC URL: https://mainnet-rpc.scai.network
 Chain ID: 34
 Currency Symbol: SCAI

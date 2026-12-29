@@ -18,18 +18,25 @@ interface WalletState {
   retryLink: () => void;
 }
 
-const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-
 function wasConnectedBefore(): boolean {
   const saved = storage.getJson<{ state?: { current?: string | null } }>('wagmi.store');
   return Boolean(saved?.state?.current);
 }
 
-/** Inside a wallet app's own browser the wallet is already there, so link it straight away. */
-const insideWalletApp = isMobile && 'ethereum' in window;
+/**
+ * MetaMask on Android adds itself to the page late. The wallet code looks for the connection
+ * of the last visit only once, so it must not start before the wallet is there.
+ */
+export function walletOfLastVisit(): Promise<void> {
+  if ('ethereum' in window || !wasConnectedBefore()) return Promise.resolve();
+  return new Promise((resolve) => {
+    window.addEventListener('ethereum#initialized', () => resolve(), { once: true });
+    setTimeout(resolve, 3000);
+  });
+}
 
 export const useWallet = create<WalletState>((set) => ({
-  wanted: insideWalletApp || wasConnectedBefore(),
+  wanted: wasConnectedBefore(),
   modalOpen: false,
   address: null,
   linking: false,

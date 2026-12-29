@@ -1,5 +1,6 @@
 import { Coins, LogOut, User } from 'lucide-react';
 import { useStore } from '../store/useStore';
+import { sameAddress } from '../wallet/address';
 import { useWallet } from '../wallet/walletStore';
 
 /** Top right corner: who is flying, their credits, and the wallet button. */
@@ -8,7 +9,7 @@ export function PlayerPanel({ onRename }: { onRename: () => void }) {
   const coins = useStore((state) => state.user.coins);
   const linkedAddress = useStore((state) => state.user.walletAddress);
   const address = useWallet((state) => state.address);
-  const linked = Boolean(address && linkedAddress?.toLowerCase() === address.toLowerCase());
+  const linked = sameAddress(address, linkedAddress);
   const { openModal, disconnect } = useWallet.getState();
 
   return (

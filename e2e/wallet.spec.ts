@@ -1,25 +1,31 @@
-import { expect, test } from '@playwright/test';
+import { devices, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { E2E_CHAIN_PORT } from '../scripts/test-env.mjs';
-import { adminHeaders, agePilot, API, giveCredits, goOnline, openGame, serverPilot, state } from './helpers';
+import { adminHeaders, agePilot, API, giveCredits, goOnline, openGame, serverPilot, startQuietRun, state, test } from './helpers';
 
 /**
- * Puts a small wallet into the page. It signs with a real key and records what it was asked to do.
- * With `knowsNetwork: false` it behaves like MetaMask 13 for a new player: the network has to be
- * added, and signing on it is refused until the site asks for the account a second time.
+ * Puts a small wallet with two accounts into the page. It signs with real keys and records what it
+ * was asked to do. Like a real one, it remembers over a reload that the player has approved the site.
+ * With `knowsNetwork: false` it behaves like MetaMask for a new player: the network has to be added,
+ * and everything on it is refused with the code `refusal` until the site asks for the account again.
+ * With `late` it appears after the page has started, like MetaMask on Android. With
+ * `behindAnother` a second wallet is installed, so it can only be found by its announcement.
  */
-async function installWallet(page: Page, { knowsNetwork = true } = {}) {
-  const account = privateKeyToAccount(generatePrivateKey());
+async function installWallet(page: Page, { knowsNetwork = true, refusal = 4100, late = false, behindAnother = false } = {}) {
+  const accounts = [privateKeyToAccount(generatePrivateKey()), privateKeyToAccount(generatePrivateKey())];
+  let account = accounts[0];
   const requests: { method: string; params: unknown[] }[] = [];
   let refuse = '';
+  let refuseWith = 4001;
   let approved = false;
   let network = knowsNetwork ? '0x22' : '0x1';
   let mayUseNetwork = knowsNetwork;
+  const emit = (event: string, value: unknown) => page.evaluate(([name, data]) => Reflect.get(window, 'walletEvent')(name, data), [event, value] as const);
 
   await page.exposeFunction('walletRequest', async (method: string, params: unknown[]) => {
     requests.push({ method, params });
-    if (method === refuse) return { error: { code: 4001, message: 'User rejected the request.' } };
+    if (method === refuse) return { error: { code: refuseWith, message: refuseWith === 4001 ? 'User rejected the request.' : 'Try again later.' } };
     if (method === 'eth_requestAccounts') approved = true;
     // A real wallet lists no accounts until the player has approved the site.
     if (method === 'eth_requestAccounts' || method === 'eth_accounts') return { result: approved ? [account.address] : [] };
@@ -29,30 +35,50 @@ async function installWallet(page: Page, { knowsNetwork = true } = {}) {
       network = '0x22';
       return { result: null };
     }
-    if (/personal_sign|eth_sendTransaction/.test(method) && !mayUseNetwork) return { error: { code: 4100, message: 'The requested account and/or method has not been authorized by the user.' } };
+    if (/personal_sign|eth_sendTransaction/.test(method) && network === '0x22' && !mayUseNetwork) return { error: { code: refusal, message: 'Invalid parameters: must provide an Ethereum address.' } };
     if (method === 'personal_sign') return { result: await account.signMessage({ message: { raw: params[0] as `0x${string}` } }) };
     if (method === 'wallet_requestPermissions') {
+      approved = true;
       mayUseNetwork = network === '0x22';
-      return { result: [{ parentCapability: 'eth_accounts' }] };
+      return { result: [{ parentCapability: 'eth_accounts', caveats: [{ type: 'restrictReturnedAccounts', value: [account.address] }] }] };
+    }
+    if (method === 'wallet_revokePermissions') {
+      approved = false;
+      return { result: null };
     }
     const reply = await fetch(`http://127.0.0.1:${E2E_CHAIN_PORT}`, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
     return reply.json();
   });
-  await page.addInitScript(() => {
+  await page.addInitScript(([comesLate, hidden]) => {
     const ask = Reflect.get(window, 'walletRequest') as (method: string, params: unknown[]) => Promise<{ result?: unknown; error?: { code: number; message: string } }>;
-    Object.assign(window, {
-      ethereum: {
-        isMetaMask: true,
-        on: () => undefined,
-        removeListener: () => undefined,
-        request: async ({ method, params }: { method: string; params?: unknown[] }) => {
-          const { result, error } = await ask(method, params ?? []);
-          if (error) throw Object.assign(new Error(error.message), { code: error.code });
-          return result;
-        },
+    const listeners = new Map<string, Set<(data: unknown) => void>>();
+    const provider = {
+      isMetaMask: true,
+      on: (name: string, listener: (data: unknown) => void) => listeners.set(name, (listeners.get(name) ?? new Set()).add(listener)),
+      removeListener: (name: string, listener: (data: unknown) => void) => listeners.get(name)?.delete(listener),
+      request: async ({ method, params }: { method: string; params?: unknown[] }) => {
+        await new Promise((answer) => setTimeout(answer, 60)); // no real wallet answers at once
+        const { result, error } = await ask(method, params ?? []);
+        if (error) throw Object.assign(new Error(error.message), { code: error.code });
+        return result;
       },
-    });
-  });
+    };
+    const announce = () => {
+      const info = { uuid: '350670db-19fa-4704-a166-e52e178b59d2', name: 'MetaMask', rdns: 'io.metamask', icon: 'data:image/svg+xml,' };
+      window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: Object.freeze({ info, provider }) }));
+    };
+    const appear = () => {
+      const other = { ...provider, isMetaMask: false, request: () => Promise.reject(new Error('This is the other wallet')) };
+      Object.assign(window, { ethereum: hidden ? other : provider });
+      window.dispatchEvent(new Event('ethereum#initialized'));
+      if (!hidden) return;
+      window.addEventListener('eip6963:requestProvider', announce);
+      announce();
+    };
+    Object.assign(window, { walletEvent: (name: string, data: unknown) => listeners.get(name)?.forEach((listener) => listener(data)) });
+    if (comesLate) setTimeout(appear, 700);
+    else appear();
+  }, [late, behindAnother] as const);
   // Balance and receipts are read from the public node; answer from the fake chain.
   await page.route('https://mainnet-rpc.scai.network/**', async (route) => {
     const reply = await fetch(`http://127.0.0.1:${E2E_CHAIN_PORT}`, { method: 'POST', body: route.request().postData() ?? '' });
@@ -60,12 +86,24 @@ async function installWallet(page: Page, { knowsNetwork = true } = {}) {
   });
   return {
     address: account.address,
+    other: accounts[1].address,
     count: (method: string) => requests.filter((request) => request.method === method).length,
+    /** The player picks the other account in the wallet, which tells the page. */
+    switchAccount: async () => {
+      account = accounts[1 - accounts.indexOf(account)];
+      await emit('accountsChanged', [account.address]);
+    },
+    /** The player disconnects the site inside the wallet. */
+    disconnect: async () => {
+      approved = false;
+      await emit('accountsChanged', []);
+    },
     changeNetwork: () => {
       network = '0x1';
     },
-    refuse: (method: string) => {
+    refuse: (method: string, code = 4001) => {
       refuse = method;
+      refuseWith = code;
     },
   };
 }
@@ -118,22 +156,40 @@ test('link a wallet and withdraw credits', async ({ page }) => {
   await expect(page.locator('.credit-balance')).toContainText('300');
 });
 
-test('a new player whose wallet does not know the network yet can link it', async ({ page }) => {
-  const wallet = await installWallet(page, { knowsNetwork: false });
+test('the first withdrawal of a new pilot waits for the admin', async ({ page }) => {
+  await installWallet(page);
   await openGame(page);
   await goOnline(page);
   await connectWallet(page);
   await expect(page.getByText('LINKED PILOT')).toBeVisible();
-  expect(wallet.count('wallet_addEthereumChain')).toBe(1);
-  expect(wallet.count('personal_sign')).toBe(2);
-
-  // The first withdrawal of a new pilot is looked at by the admin.
   await giveCredits(page, 500);
   await page.getByRole('button', { name: 'Withdraw' }).click();
   await page.getByRole('spinbutton').fill('200');
   await page.locator('.withdraw-btn').click();
   await expect(page.getByText(/200 credits is waiting for approval/)).toBeVisible();
 });
+
+for (const [app, refusal] of [['the MetaMask extension', 4100], ['the MetaMask app', -32602]] as const) {
+  test(`a new player with ${app} gets the network with the first withdrawal`, async ({ page }) => {
+    const wallet = await installWallet(page, { knowsNetwork: false, refusal });
+    await openGame(page);
+    await goOnline(page);
+    await connectWallet(page);
+    await expect(page.getByText('LINKED PILOT')).toBeVisible();
+    expect(wallet.count('wallet_addEthereumChain')).toBe(0); // linking is only a signature
+    expect(wallet.count('personal_sign')).toBe(1);
+
+    await agePilot(page);
+    await giveCredits(page, 500);
+    await page.getByRole('button', { name: 'Withdraw' }).click();
+    await page.getByRole('spinbutton').fill('200');
+    await page.locator('.withdraw-btn').click();
+    await expect(page.locator('.notice-ok')).toBeVisible();
+    expect(wallet.count('wallet_addEthereumChain')).toBe(1);
+    expect(wallet.count('eth_sendTransaction')).toBe(2);
+    expect((await serverPilot(page)).coins).toBe(300);
+  });
+}
 
 test('a wallet on another network is asked to change it', async ({ page }) => {
   const wallet = await installWallet(page);
@@ -232,4 +288,119 @@ test('a large withdrawal waits for the admin, and gives the credits back if refu
   await expect(page.locator('.notice-ok')).toBeVisible();
   expect(wallet.count('eth_sendTransaction')).toBe(1);
   expect((await serverPilot(page)).coins).toBe(2000);
+});
+
+test('another account in the wallet does not take the pilot without asking', async ({ page }) => {
+  const wallet = await installWallet(page);
+  await openGame(page);
+  await goOnline(page);
+  await connectWallet(page);
+  await expect(page.getByText('LINKED PILOT')).toBeVisible();
+  const owner = async () => (await serverPilot(page)).walletAddress;
+
+  await wallet.switchAccount();
+  const question = page.getByRole('dialog', { name: 'Another wallet' });
+  await expect(question).toBeVisible();
+  expect(wallet.count('personal_sign')).toBe(1);
+  await question.getByRole('button', { name: 'Keep the old one' }).click();
+  await expect(question).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Link wallet' })).toBeVisible();
+  expect(await owner()).toBe(wallet.address);
+
+  // The same question when the player links with the other account.
+  await connectWallet(page);
+  await expect(question).toBeVisible();
+  wallet.refuse('personal_sign');
+  await question.getByRole('button', { name: 'Use the new one' }).click();
+  await expect(question.getByText('You did not sign the link request.')).toBeVisible();
+  wallet.refuse('');
+  await question.getByRole('button', { name: 'Use the new one' }).click();
+  await expect(question).toBeHidden();
+  await expect(page.getByText('LINKED PILOT')).toBeVisible();
+  expect(await owner()).toBe(wallet.other);
+});
+
+test('disconnecting inside the wallet shows in the game, and the pilot can link again', async ({ page }) => {
+  const wallet = await installWallet(page);
+  await openGame(page);
+  await goOnline(page);
+  await connectWallet(page);
+  await expect(page.getByText('LINKED PILOT')).toBeVisible();
+  await wallet.disconnect();
+  await expect(page.getByRole('button', { name: 'Link wallet' })).toBeVisible();
+  await connectWallet(page);
+  await expect(page.getByText('LINKED PILOT')).toBeVisible();
+  expect(wallet.count('personal_sign')).toBe(1);
+});
+
+test('a second wallet in the browser does not hide MetaMask', async ({ page }) => {
+  const wallet = await installWallet(page, { behindAnother: true });
+  await openGame(page);
+  await goOnline(page);
+  await connectWallet(page);
+  await expect(page.getByText('LINKED PILOT')).toBeVisible();
+  expect((await serverPilot(page)).walletAddress).toBe(wallet.address);
+  await page.reload();
+  await expect(page.getByText('LINKED PILOT')).toBeVisible();
+});
+
+test.describe('in the browser of a wallet app', () => {
+  const { userAgent, viewport, hasTouch, isMobile } = devices['Pixel 7'];
+  test.use({ userAgent, viewport, hasTouch, isMobile });
+  /** Every one of these shows a window of the wallet. */
+  const prompts = (wallet: Awaited<ReturnType<typeof installWallet>>) =>
+    ['wallet_requestPermissions', 'eth_requestAccounts', 'personal_sign'].map(wallet.count).reduce((sum, n) => sum + n);
+
+  test('one tap links the wallet, and the next visit finds it again', async ({ page }) => {
+    const wallet = await installWallet(page, { late: true });
+    await openGame(page);
+    await goOnline(page);
+    await page.waitForTimeout(1500);
+    expect(prompts(wallet)).toBe(0); // MetaMask forbids asking without a tap
+
+    await page.getByRole('button', { name: 'Link wallet' }).tap();
+    await expect(page.getByText('LINKED PILOT')).toBeVisible();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    const asked = prompts(wallet);
+    await page.reload();
+    await expect(page.getByText('LINKED PILOT')).toBeVisible();
+    expect(prompts(wallet)).toBe(asked);
+
+    await page.getByRole('button', { name: 'Disconnect wallet' }).tap();
+    await expect(page.getByRole('button', { name: 'Link wallet' })).toBeVisible();
+    await page.reload();
+    await goOnline(page);
+    await page.waitForTimeout(1500);
+    await expect(page.getByRole('button', { name: 'Link wallet' })).toBeVisible();
+    expect(prompts(wallet)).toBe(asked);
+  });
+
+  test('saying no leaves a way to try again', async ({ page }) => {
+    const wallet = await installWallet(page);
+    wallet.refuse('wallet_requestPermissions');
+    await openGame(page);
+    await goOnline(page);
+    await page.getByRole('button', { name: 'Link wallet' }).tap();
+    await expect(page.getByText(/You declined the connection request/)).toBeVisible();
+    wallet.refuse('wallet_requestPermissions', -32002);
+    await page.getByRole('dialog').getByRole('button', { name: 'MetaMask' }).tap();
+    await expect(page.getByText(/already has an open request/)).toBeVisible();
+    wallet.refuse('');
+    await page.getByRole('dialog').getByRole('button', { name: 'MetaMask' }).tap();
+    await expect(page.getByText('LINKED PILOT')).toBeVisible();
+  });
+
+  test('the wallet does not interrupt a run', async ({ page }) => {
+    const wallet = await installWallet(page);
+    await openGame(page);
+    await goOnline(page);
+    await page.getByRole('button', { name: 'Link wallet' }).tap();
+    await expect(page.getByText('LINKED PILOT')).toBeVisible();
+    await startQuietRun(page);
+    await wallet.switchAccount();
+    await page.waitForTimeout(800);
+    await expect(page.getByRole('dialog')).toBeHidden();
+    expect(await state(page, (s) => s.gameState)).toBe('PLAYING');
+    expect(wallet.count('personal_sign')).toBe(1);
+  });
 });

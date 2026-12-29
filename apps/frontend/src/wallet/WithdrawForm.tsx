@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { ArrowDownToLine } from 'lucide-react';
-import { formatEther } from 'viem';
-import { useConnection, useReadContract, useWaitForTransactionReceipt, useWriteContract, WagmiContext } from 'wagmi';
+import { encodeFunctionData, formatEther } from 'viem';
+import type { Hex } from 'viem';
+import { useConnection, useReadContract, useWaitForTransactionReceipt, WagmiContext } from 'wagmi';
 import { CONTRACT_ADDRESS, SPACE_CARGO_TOKEN_ABI } from '../contracts/SpaceCargoToken';
 import { loadOpenClaim, requestReward } from '../lib/session';
 import { useStore } from '../store/useStore';
-import { toGameNetwork, withAccess } from './access';
+import { explain, sendTransaction } from './access';
 import { queryClient, secureChain, wagmiConfig } from './config';
 
 export default function WithdrawForm() {
@@ -20,14 +21,6 @@ export default function WithdrawForm() {
   );
 }
 
-/** Wallet errors are pages long. Show the first line, and plain words when the player said no. */
-function explain(error: unknown): string {
-  const { shortMessage, message } = (error ?? {}) as { shortMessage?: string; message?: string };
-  const text = shortMessage || message || 'The transaction failed.';
-  if (/rejected|denied/i.test(text)) return 'You cancelled the transaction. Press the button again to finish it; no more credits are taken.';
-  return text.split('\n')[0];
-}
-
 function Form() {
   const { address } = useConnection();
   const credits = useStore((state) => state.user.coins);
@@ -39,7 +32,7 @@ function Form() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
-  const { mutateAsync: writeContract, data: hash, reset } = useWriteContract();
+  const [hash, setHash] = useState<Hex>();
   const receipt = useWaitForTransactionReceipt({ hash, chainId: secureChain.id });
   const balance = useReadContract({
     address: CONTRACT_ADDRESS,
@@ -72,7 +65,7 @@ function Form() {
   const withdraw = async () => {
     setError(null);
     setNote(null);
-    reset();
+    setHash(undefined);
     try {
       setStep('preparing');
       const reward = await requestReward(value);
@@ -83,19 +76,15 @@ function Form() {
       }
       if (reward.reissued && !open) setNote(`Finishing your earlier withdrawal of ${reward.amount} credits first.`);
       setStep('wallet');
-      await toGameNetwork();
-      await withAccess(() =>
-        writeContract({
-          address: CONTRACT_ADDRESS,
-          abi: SPACE_CARGO_TOKEN_ABI,
-          functionName: 'claimReward',
-          args: [BigInt(reward.tokenAmount), BigInt(reward.nonce), reward.signature as `0x${string}`],
-          chainId: secureChain.id,
-        })
-      );
+      const claim = encodeFunctionData({
+        abi: SPACE_CARGO_TOKEN_ABI,
+        functionName: 'claimReward',
+        args: [BigInt(reward.tokenAmount), BigInt(reward.nonce), reward.signature as Hex],
+      });
+      setHash(await sendTransaction(CONTRACT_ADDRESS, claim));
       setAmount('');
     } catch (reason) {
-      setError(explain(reason));
+      setError(explain(reason, 'You cancelled the transaction. Press the button again to finish it; no more credits are taken.'));
     } finally {
       setStep('idle');
     }

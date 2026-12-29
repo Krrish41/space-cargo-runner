@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { useStore } from '../../store/useStore';
+import { sameAddress } from '../../wallet/address';
 import { useWallet } from '../../wallet/walletStore';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { Panel } from './Panel';
@@ -13,7 +14,7 @@ export function WithdrawScreen() {
   const linkError = useWallet((state) => state.linkError);
   const retryLink = useWallet((state) => state.retryLink);
   const linkedAddress = useStore((state) => state.user.walletAddress);
-  const linked = Boolean(address && linkedAddress?.toLowerCase() === address.toLowerCase());
+  const linked = sameAddress(address, linkedAddress);
 
   return (
     <Panel title="WITHDRAW FUNDS" exit="Exit Withdraw" className="shop-panel withdraw-panel" aside={<CreditBalance />}>

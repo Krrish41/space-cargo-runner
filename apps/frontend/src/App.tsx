@@ -16,11 +16,11 @@ import { WithdrawScreen } from './components/screens/WithdrawScreen';
 import { startSession } from './lib/session';
 import { useStore } from './store/useStore';
 import type { GameScreen } from './store/useStore';
-import { useWallet } from './wallet/walletStore';
+import { useWallet, walletOfLastVisit } from './wallet/walletStore';
 import './styles/console.css';
 
 const PhaserGame = lazy(() => import('./game/PhaserGame'));
-const WalletLayer = lazy(() => import('./wallet/WalletLayer'));
+const WalletLayer = lazy(() => walletOfLastVisit().then(() => import('./wallet/WalletLayer')));
 
 const SCREENS: Partial<Record<GameScreen, ComponentType>> = {
   MENU: MenuScreen,

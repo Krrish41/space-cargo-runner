@@ -4,6 +4,7 @@ import { useConnection, useDisconnect, useSignMessage, WagmiProvider } from 'wag
 import { linkWallet } from '../lib/session';
 import { useStore } from '../store/useStore';
 import { withAccess } from './access';
+import { sameAddress } from './address';
 import { queryClient, wagmiConfig } from './config';
 import ProvenanceWalletModal from './ProvenanceWalletModal';
 import { useWallet } from './walletStore';
@@ -29,6 +30,7 @@ function WalletLink() {
   const { mutateAsync: signMessage } = useSignMessage();
   const { mutate: disconnect } = useDisconnect();
   const online = useStore((state) => state.connection === 'online');
+  const inRun = useStore((state) => state.gameState === 'PLAYING' || state.gameState === 'PAUSED');
   const linkedAddress = useStore((state) => state.user.walletAddress);
   const askedFor = useRef<string | null>(null);
 
@@ -51,13 +53,20 @@ function WalletLink() {
     });
   }, [address, disconnect, link]);
 
-  // Ask once per wallet. A pilot who says no can use the button in the withdraw screen.
+  // The player can pick the same wallet again later, and is then asked again.
   useEffect(() => {
-    if (!address || !online || askedFor.current === address) return;
-    if (linkedAddress?.toLowerCase() === address.toLowerCase()) return;
+    if (!address) askedFor.current = null;
+  }, [address]);
+
+  // Ask once per wallet, and never during a run: the ship would fly on behind the wallet's window.
+  // A pilot who says no can use the button in the withdraw screen.
+  useEffect(() => {
+    if (!address || !online || inRun || askedFor.current === address || sameAddress(address, linkedAddress)) return;
     askedFor.current = address;
-    void link();
-  }, [address, online, linkedAddress, link]);
+    // This wallet would take the place of the linked one, so the dialog asks first.
+    if (linkedAddress) useWallet.getState().openModal();
+    else void link();
+  }, [address, online, inRun, linkedAddress, link]);
 
   return null;
 }

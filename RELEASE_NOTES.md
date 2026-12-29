@@ -1,5 +1,25 @@
 # Space Cargo Runner: Release Notes
 
+## 29 December 2026, morning
+
+Tested with the real MetaMask app for Android and the real MetaMask extension for Chrome.
+
+### Easier
+
+- Linking a wallet takes two windows instead of four. The game's network is added with the first withdrawal, not before.
+- Inside the MetaMask app, one tap on Link wallet is enough.
+
+### Fixed
+
+- Withdrawing in the MetaMask app failed for everybody who had just added the network.
+- Another account in the wallet took over the pilot without asking, and the first wallet lost it. The game now asks.
+- In the MetaMask app on Android, the game did not find the linked wallet again on the next visit.
+- After disconnecting on a phone, the wallet asked again on every visit, and its window could open in the middle of a run.
+- With a second wallet extension installed, the game said that MetaMask was missing.
+- MetaMask warned that the name of the network was wrong.
+- Some wallet errors were cut off in the middle of the sentence.
+- On Android phones, a green scrollbar pushed the menu to the left.
+
 ## 29 December 2026
 
 ### Better to play

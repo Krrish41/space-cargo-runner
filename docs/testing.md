@@ -37,7 +37,7 @@ The tests in `e2e/` use a separate build (`dist-e2e`, made with `VITE_E2E=1`). O
 
 - `game.spec.ts`: steering, HUD, drawing, pause, resizing, crash and restart, and that a run needs no new graphics programs.
 - `server.spec.ts`: real runs, flown by `autopilot.ts`, are accepted and credited once, also after a lost answer or a sleeping server; tickets, upgrades, leaderboard, live feed, admin panel.
-- `wallet.spec.ts`: linking and withdrawing with a fake wallet that signs with a real key, also on the wrong network and with admin approval. No request reaches the real chain.
+- `wallet.spec.ts`: linking and withdrawing with a fake wallet that signs with a real key. It copies what real ones do: MetaMask that does not know the network, the MetaMask app on Android that appears late, another account, a second wallet in the same browser. No request reaches the real chain.
 - `offline.spec.ts`: a second visit without a connection.
 - `mobile.spec.ts`: touch, and that every button can be reached and no text runs off the screen. It does this on small phones, phones with a notch, both also held sideways, and on a tablet.
 
@@ -47,4 +47,13 @@ After a failure, `npx playwright show-trace test-results/<test>/trace.zip` repla
 
 A fake wallet cannot show how a real wallet app behaves. After a change in `apps/frontend/src/wallet`, link once with the MetaMask extension and once inside the MetaMask app on a phone. Use a MetaMask that does not know the game's network yet, as new players do.
 
-Last done on 28 December 2026 with MetaMask 13.61.1 for Chrome, the real contract, and a local chain: link, cancel, withdraw, admin approval, and a wallet on another network all work. The phone app was not tested.
+Last done on 29 December 2026, with a new empty wallet each time:
+
+| MetaMask | What was done |
+| :--- | :--- |
+| 13.61.1 for Chrome, with the real contract on a local chain | Link, reload, add the network, withdraw, tokens arrive |
+| 8.23.0 for Android, in an emulator | Link with one tap, reload, find the pilot of this wallet again, add the network, open the payment window, cancel |
+
+The phone app needs no phone: the Android emulator, the APK from MetaMask's GitHub releases, and `adb reverse tcp:5192 tcp:5192` (the same for 3191) are enough. The game page can be inspected with `chrome://inspect`. The app adds a network only if its RPC address starts with `https`.
+
+Then link once on the live site too. MetaMask looks the address up in a list of its own and can warn players about it, whatever the code does. `https://dapp-scanning.api.cx.metamask.io/v2/scan?url=krrish41.github.io` shows the current verdict: `NONE` is good, `BLOCK` means that players see a warning. Only the owner of the site can report a wrong verdict.

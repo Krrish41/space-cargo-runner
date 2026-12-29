@@ -44,22 +44,6 @@
   pointer-events: auto;
 }
 
-/* Custom scrollbar for crt-panel */
-.crt-panel::-webkit-scrollbar {
-  width: 6px;
-}
-.crt-panel::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.3);
-  border-radius: 4px;
-}
-.crt-panel::-webkit-scrollbar-thumb {
-  background: rgba(0, 255, 204, 0.3);
-  border-radius: 4px;
-}
-.crt-panel::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 255, 204, 0.6);
-}
-
 /* CRT Scanline effect */
 .crt-panel::after {
   content: " ";
@@ -2588,28 +2572,26 @@
   color: #8899b5;
 }
 
-/* Themed Scrollbar */
-::-webkit-scrollbar,
-*::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
+/* Themed scrollbar. Not on touch screens: there it would always be visible and take its width from the page. */
+@media (hover: hover) {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
 
-::-webkit-scrollbar-track,
-*::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.2);
-  border-radius: 4px;
-}
+  ::-webkit-scrollbar-track {
+    background: rgba(0, 0, 0, 0.2);
+    border-radius: 4px;
+  }
 
-::-webkit-scrollbar-thumb,
-*::-webkit-scrollbar-thumb {
-  background: rgba(0, 255, 204, 0.3);
-  border-radius: 4px;
-}
+  ::-webkit-scrollbar-thumb {
+    background: rgba(0, 255, 204, 0.3);
+    border-radius: 4px;
+  }
 
-::-webkit-scrollbar-thumb:hover,
-*::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 255, 204, 0.6);
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(0, 255, 204, 0.6);
+  }
 }
 
 /* Custom Number Input Spinners */

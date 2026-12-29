@@ -90,6 +90,15 @@ The Socket.io event `runFinished` tells every open game about a new run.
 - **A program that plays well is still possible.** It earns credits in real time, like a player. The payout limits below keep the damage small.
 - **A wallet is linked only with a signature** from that wallet, made in the last 10 minutes.
 
+### Wallet windows
+
+The game asks the wallet for as little as possible, and only after a tap. MetaMask forbids sites to ask on their own.
+
+- **Linking** asks for the account and one signature, on whatever network the wallet uses. In the browser of a wallet app, one tap on Link wallet is enough.
+- **The first withdrawal** adds the game's network. MetaMask then refuses the payment until the site has asked for the account again, so `withAccess` in `wallet/access.ts` does that.
+- **Another account in the wallet** never takes over the pilot by itself. The game asks which one to keep.
+- **During a run** the game asks nothing.
+
 The rules of a run and the score and wallet-message formulas exist twice, in `packages/shared` and in the backend, because Render builds the backend folder on its own. An API test compares them.
 
 ### Withdrawals

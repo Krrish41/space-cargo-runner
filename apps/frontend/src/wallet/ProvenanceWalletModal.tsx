@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, AlertTriangle, Check, Copy, Download, ExternalLink, Loader2, Smartphone, Wallet, X } from 'lucide-react';
@@ -6,7 +6,9 @@ import { useConnect, useConnection, useConnectors, useDisconnect } from 'wagmi';
 import type { Connector } from 'wagmi';
 import { useEscape } from '../lib/useEscape';
 import { useStore } from '../store/useStore';
-import { secureChain } from './config';
+import { explain } from './access';
+import { sameAddress, shortAddress } from './address';
+import { useWallet } from './walletStore';
 
 type Stage = 'choose' | 'connecting' | 'error' | 'install' | 'openInWallet' | 'openInBrowser' | 'warning';
 
@@ -23,40 +25,58 @@ const WALLETS = {
 };
 const walletOf = (connector: Connector | null) => (connector?.name.toLowerCase().includes('rainbow') ? WALLETS.rainbow : WALLETS.metamask);
 
+/** The wallet of a wallet app's browser is just called "Injected". */
+const nameOf = (connector: Connector | null) => (connector && connector.id !== 'injected' ? connector.name : injected()?.isMetaMask ? 'MetaMask' : 'your wallet');
+
 /** Linking a wallet that already has a pilot leaves these behind, so the player is asked first. */
 function hasGuestProgress(): boolean {
   const { user, shieldLevel, fuelLevel } = useStore.getState();
   return !user.walletAddress && (user.coins > 0 || user.xp > 0 || shieldLevel > 1 || fuelLevel > 1);
 }
 
-function describeError(error: unknown): string {
-  const { name, message = '', shortMessage } = (error ?? {}) as { name?: string; message?: string; shortMessage?: string };
-  const text = message.toLowerCase();
-  if (name === 'UserRejectedRequestError' || /user (rejected|denied)/.test(text)) return 'You declined the connection request. Choose a wallet to try again.';
-  if (text.includes('resource unavailable') || text.includes('already processing')) return 'Your wallet already has an open request. Click the wallet extension to continue.';
-  return shortMessage || message.split('\n')[0] || 'The connection failed.';
+export default function ProvenanceWalletModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+  const { address, isConnected } = useConnection();
+  const linkedAddress = useStore((state) => state.user.walletAddress);
+  const isOther = Boolean(address && linkedAddress && !sameAddress(address, linkedAddress));
+
+  useEffect(() => {
+    if (isConnected && isOpen && !isOther) onClose();
+  }, [isConnected, isOpen, isOther, onClose]);
+
+  return (
+    <AnimatePresence>
+      {isOpen && !isConnected && <WalletDialog key="wallet-dialog" onClose={onClose} />}
+      {isOpen && isOther && <OtherWalletDialog key="other-wallet" address={address!} linkedAddress={linkedAddress!} onClose={onClose} />}
+    </AnimatePresence>
+  );
 }
 
-export default function ProvenanceWalletModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
-  const { isConnected } = useConnection();
-  const connectors = useConnectors();
-  const { mutateAsync: connect } = useConnect();
-  const triedAutoConnect = useRef(false);
+/** The wallet now shows another account than the one that belongs to the pilot. */
+function OtherWalletDialog({ address, linkedAddress, onClose }: { address: string; linkedAddress: string; onClose: () => void }) {
+  const linking = useWallet((state) => state.linking);
+  const linkError = useWallet((state) => state.linkError);
+  const keep = () => {
+    useWallet.getState().disconnect();
+    onClose();
+  };
 
-  useEffect(() => {
-    if (isConnected && isOpen) onClose();
-  }, [isConnected, isOpen, onClose]);
-
-  // Inside a wallet app's browser there is only one wallet to pick, so connect once by itself.
-  useEffect(() => {
-    if (triedAutoConnect.current || isConnected || !isMobile || !injected() || hasGuestProgress()) return;
-    const connector = connectors.find((item) => item.id === 'injected');
-    if (!connector) return;
-    triedAutoConnect.current = true;
-    connect({ connector }).catch(() => undefined);
-  }, [connect, connectors, isConnected]);
-
-  return <AnimatePresence>{isOpen && <WalletDialog key="wallet-dialog" onClose={onClose} />}</AnimatePresence>;
+  return (
+    <DialogFrame title="Another wallet" onClose={keep} stage={linking ? 'linking' : 'other'}>
+      <StageView
+        tone="danger"
+        icon={<AlertTriangle size={44} />}
+        title="Change the wallet?"
+        body={linkError ?? `Your pilot belongs to ${shortAddress(linkedAddress)}, but your wallet now uses ${shortAddress(address)}. If the new one already has a pilot, you switch to that pilot. If not, your pilot moves to it.`}
+      >
+        <div className="wallet-stage__actions">
+          <button onClick={keep} className="physical-btn wallet-stage__cta-secondary">Keep the old one</button>
+          <button onClick={() => useWallet.getState().retryLink()} disabled={linking} className="physical-btn primary wallet-stage__cta-inline">
+            {linking ? 'Check your wallet...' : 'Use the new one'}
+          </button>
+        </div>
+      </StageView>
+    </DialogFrame>
+  );
 }
 
 function WalletDialog({ onClose }: { onClose: () => void }) {
@@ -68,7 +88,6 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState('');
   const [slow, setSlow] = useState(false);
   const wallet = walletOf(selected);
-  useEscape(onClose);
 
   useEffect(() => {
     if (stage !== 'connecting') return;
@@ -76,17 +95,16 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
     return () => clearTimeout(timer);
   }, [stage]);
 
-  const proceed = async (picked: Connector) => {
-    // A wallet app's browser has exactly one wallet, whichever button was used.
-    const connector = (isMobile && connectors.find((item) => item.id === 'injected')) || picked;
+  const proceed = async (connector: Connector) => {
     setSlow(false);
     setStage('connecting');
     try {
       // Clears a half-finished connection from an earlier visit.
       await disconnect({ connector }).catch(() => undefined);
-      await connect({ connector, chainId: secureChain.id });
+      // On whatever network the wallet uses: linking only needs a signature. The first withdrawal adds the game's network.
+      await connect({ connector });
     } catch (reason) {
-      const message = describeError(reason);
+      const message = explain(reason, 'You declined the connection request. Choose a wallet to try again.');
       if (message.toLowerCase().includes('already connected')) return;
       setError(message);
       setStage('error');
@@ -113,9 +131,21 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
     setSelected(null);
   };
 
-  const choices = connectors.filter(
-    (connector, index) => connector.id !== 'injected' && connectors.findIndex((item) => item.name === connector.name) === index
-  );
+  // The browser of a wallet app has exactly one wallet, so the tap on "Link wallet" is choice enough.
+  // Wallets forbid asking without a tap, and some add themselves only after the page has started.
+  const opened = useRef(false);
+  const inApp = isMobile && injected() ? connectors.find((item) => item.id === 'injected') : undefined;
+  useEffect(() => {
+    if (opened.current || !inApp) return;
+    opened.current = true;
+    choose(inApp);
+  });
+
+  // Installed wallets announce themselves, with an id like "io.metamask". The fixed ones stand in for the rest: with
+  // two wallets installed, only one of them is window.ethereum, and the other would look as if it were missing.
+  const announced = connectors.filter((connector) => connector.id.includes('.'));
+  const missing = connectors.filter((connector) => connector.id !== 'injected' && !announced.some((item) => item === connector || item.name === connector.name));
+  const choices = inApp ? [inApp] : [...announced, ...missing];
 
   const stages: Record<Stage, ReactNode> = {
     choose: (
@@ -126,8 +156,8 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
         icon={<Loader2 size={40} className="spin" />}
         title="Awaiting wallet"
         body={slow
-          ? `Still waiting. Open ${selected?.name ?? 'your wallet'} and look for a pending request or a login screen.`
-          : `Confirm the connection request in ${selected?.name ?? 'your wallet'}.`}
+          ? `Still waiting. Open ${nameOf(selected)} and look for a pending request or a login screen.`
+          : `Confirm the connection request in ${nameOf(selected)}.`}
       />
     ),
     error: (
@@ -142,7 +172,7 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
       </StageView>
     ),
     openInWallet: (
-      <StageView icon={<Smartphone size={38} />} title={`Open in ${wallet.label}`} body={`Mobile browsers can't link a wallet directly. Open the game in the browser inside ${wallet.label} and it links by itself.`}>
+      <StageView icon={<Smartphone size={38} />} title={`Open in ${wallet.label}`} body={`Mobile browsers can't link a wallet directly. Open the game in the browser inside ${wallet.label}, and tap Link wallet there.`}>
         <a href={wallet.deepLink()} className="physical-btn primary wallet-stage__cta">Open in {wallet.label} <ExternalLink size={16} /></a>
         <CopyLink />
         <a href={wallet.install} target="_blank" rel="noreferrer" className="wallet-stage__link">Get {wallet.label}</a>
@@ -167,13 +197,37 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
+    <DialogFrame
+      title="Link your wallet"
+      onClose={onClose}
+      stage={stage}
+      aside={
+        <div className="wallet-modal__providers">
+          {choices.map((connector) => (
+            <button key={connector.uid} onClick={() => choose(connector)} className={`provider-btn ${selected?.uid === connector.uid ? 'selected' : ''}`} disabled={stage === 'connecting'}>
+              <span className="provider-btn__icon"><Wallet size={18} /></span>
+              <span className="provider-btn__name">{nameOf(connector)}</span>
+            </button>
+          ))}
+        </div>
+      }
+    >
+      {stages[stage]}
+    </DialogFrame>
+  );
+}
+
+function DialogFrame({ title, stage, aside, onClose, children }: { title: string; stage: string; aside?: ReactNode; onClose: () => void; children: ReactNode }) {
+  const titleId = useId();
+  useEscape(onClose);
+  return (
     <motion.div className="modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <div className="modal-dismiss" onClick={onClose} />
       <motion.div
         className="wallet-modal"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="wallet-title"
+        aria-labelledby={titleId}
         initial={{ scale: 0.94, y: 12 }}
         animate={{ scale: 1, y: 0 }}
         exit={{ scale: 0.94, y: 12 }}
@@ -184,16 +238,9 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
         <div className="wallet-modal__aside">
           <div className="wallet-modal__brand">
             <span className="wallet-modal__eyebrow">Provider Uplink</span>
-            <h3 className="wallet-modal__aside-title" id="wallet-title">Link your wallet</h3>
+            <h3 className="wallet-modal__aside-title" id={titleId}>{title}</h3>
           </div>
-          <div className="wallet-modal__providers">
-            {choices.map((connector) => (
-              <button key={connector.uid} onClick={() => choose(connector)} className={`provider-btn ${selected?.uid === connector.uid ? 'selected' : ''}`} disabled={stage === 'connecting'}>
-                <span className="provider-btn__icon"><Wallet size={18} /></span>
-                <span className="provider-btn__name">{connector.name}</span>
-              </button>
-            ))}
-          </div>
+          {aside}
           <div className="wallet-modal__note">
             <span className="status-light connected" />
             Non-custodial. We never touch your keys.
@@ -202,7 +249,7 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
 
         <div className="wallet-modal__stage" aria-live="polite">
           <motion.div key={stage} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="wallet-stage__inner">
-            {stages[stage]}
+            {children}
           </motion.div>
         </div>
       </motion.div>
