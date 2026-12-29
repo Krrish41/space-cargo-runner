@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { MainScene } from '../apps/frontend/src/game/scenes/MainScene';
-import { crash, elapsed, flyRun, goOnline, openGame, playFor, put, startQuietRun, startRun, state } from './helpers';
+import { crash, elapsed, flyRun, goOnline, openGame, playFor, put, startQuietRun, startRun, state, test } from './helpers';
 
 test('a run starts, the ship steers, and the HUD follows', async ({ page }) => {
   await openGame(page);

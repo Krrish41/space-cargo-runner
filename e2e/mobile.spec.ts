@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { MainScene } from '../apps/frontend/src/game/scenes/MainScene';
-import { crash, openGame, playFor, startQuietRun } from './helpers';
+import { crash, openGame, playFor, startQuietRun, test } from './helpers';
 
 test('the menu fits a phone and nothing is cut off sideways', async ({ page }) => {
   await openGame(page);

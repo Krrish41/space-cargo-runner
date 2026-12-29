@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { E2E_ADMIN_PASSWORD } from '../scripts/test-env.mjs';
-import { API, flyRun, giveCredits, goOnline, openGame, serverPilot, sleepServer, state } from './helpers';
+import { API, flyRun, giveCredits, goOnline, openGame, serverPilot, sleepServer, state, test } from './helpers';
 
 const pendingRuns = () => localStorage.getItem('scr:pendingRuns');
 

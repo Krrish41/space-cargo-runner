@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, test as base } from '@playwright/test';
 import { PrismaClient } from '@prisma/client';
 import type { APIRequestContext, Page } from '@playwright/test';
 import type { MainScene } from '../apps/frontend/src/game/scenes/MainScene';
@@ -14,6 +14,12 @@ declare global {
 }
 
 export const API = E2E_BACKEND_URL;
+
+let visitors = 0;
+/** Every test is a visitor with an address of its own, because the server limits the requests per address. */
+export const test = base.extend({
+  extraHTTPHeaders: ({}, use, { workerIndex }) => use({ 'x-forwarded-for': `10.0.${workerIndex}.${++visitors}` }),
+});
 
 /** Opens the game and waits until the scene is running. Fails the test on any page error. */
 export async function openGame(page: Page) {
@@ -109,6 +115,7 @@ interface StoredPilot {
   coins: number;
   xp: number;
   highScore: number;
+  walletAddress: string | null;
 }
 
 /** What the server has stored for the pilot in this browser. */

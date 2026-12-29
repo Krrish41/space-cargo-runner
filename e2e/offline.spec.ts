@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { flyRun, goOnline, openGame, waitForScene } from './helpers';
+import { expect } from '@playwright/test';
+import { flyRun, goOnline, openGame, test, waitForScene } from './helpers';
 
 // The other tests answer requests themselves, which the offline cache would get in the way of.
 test.use({ serviceWorkers: 'allow' });

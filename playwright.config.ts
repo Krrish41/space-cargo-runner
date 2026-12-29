@@ -8,6 +8,7 @@ const channel = process.env.E2E_BROWSER ?? (process.platform === 'win32' ? 'msed
 
 export default defineConfig({
   testDir: 'e2e',
+  globalSetup: './e2e/setup.ts',
   // The game renders in software here, so too many pages at once would starve each other.
   workers: 3,
   fullyParallel: true,
