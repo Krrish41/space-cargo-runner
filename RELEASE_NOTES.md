@@ -15,6 +15,8 @@
 - The game stopped for a moment, up to 0.1 seconds, at the start of a run and whenever a new kind of thing appeared.
 - On tablets and phones held sideways, the pilot panel covered the hull and fuel bars.
 - On a phone held sideways, Resume and Play again were cut off. A long list of unlocks did the same to Play again on small windows.
+- On phones with a notch, buttons and the hull bar lay under it when the phone was held sideways, and the exit buttons lay under the home bar.
+- On small phones, the score bar ran off the screen during a power-up.
 - The menu on a phone did not show the credits.
 
 ### For the update

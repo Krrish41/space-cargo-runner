@@ -20,14 +20,27 @@ test('the menu fits a phone and nothing is cut off sideways', async ({ page }) =
   }
 });
 
-for (const [name, width, height] of [['a small phone', 360, 640], ['a phone held sideways', 740, 360], ['a tablet', 820, 1180]] as const) {
+const NO_NOTCH = { left: 0, right: 0, top: 0, bottom: 0 };
+for (const [name, width, height, notch] of [
+  ['a small phone', 360, 640, NO_NOTCH],
+  ['a phone with a notch', 390, 844, { left: 0, right: 0, top: 47, bottom: 34 }],
+  ['a small phone held sideways', 667, 375, NO_NOTCH],
+  ['a phone with a notch held sideways', 812, 340, { left: 50, right: 50, top: 0, bottom: 21 }],
+  ['a tablet', 820, 1180, NO_NOTCH],
+] as const) {
   test(`every button can be reached on ${name}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
+    await (await page.context().newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: notch });
     await openGame(page);
-    /** On the screen as a whole, without scrolling, and with nothing on top. */
+    /** On the screen as a whole, clear of the notch, without scrolling, and with nothing on top. */
     const reach = async (button: string) => {
       const found = page.getByRole('button', { name: button }).last();
       await expect(found).toBeInViewport({ ratio: 1 });
+      const box = (await found.boundingBox())!;
+      expect(box.x, button).toBeGreaterThanOrEqual(notch.left);
+      expect(box.y, button).toBeGreaterThanOrEqual(notch.top);
+      expect(box.x + box.width, button).toBeLessThanOrEqual(width - notch.right);
+      expect(box.y + box.height, button).toBeLessThanOrEqual(height - notch.bottom);
       await found.tap({ trial: true });
     };
     for (const button of ['Start engine', 'Upgrades', 'Withdraw', 'Guide', 'Link wallet']) await reach(button);
@@ -36,7 +49,16 @@ for (const [name, width, height] of [['a small phone', 360, 640], ['a phone held
     await reach('Pause');
     // The ship and the thumbs are in the lower half.
     expect((await page.getByRole('button', { name: 'Pause' }).boundingBox())!.y).toBeLessThan(height / 3);
-    const free = await page.locator('.hud-bar-text, .hud-dashboard-center .stat-value').evaluateAll((parts) =>
+    // A long run of an upgraded ship has the longest texts.
+    await page.evaluate(() => {
+      const { sim } = window.__scr.game.scene.getScene('MainScene') as MainScene;
+      Object.assign(sim!, { distance: 12345, cargo: 123, coins: 1230, health: 1100, maxHealth: 1100, fuel: 1100, maxFuel: 1100 });
+      sim!.powerUpEnds.set('Double Score', sim!.elapsedMs + 60_000);
+      window.__scr.store.setState({ maxHealth: 1100, maxFuel: 1100 });
+    });
+    await expect(page.locator('.powerup-pill')).toBeVisible();
+    await expect(page.locator('.hud-bar-hull')).toContainText('1100/1100');
+    const free = await page.locator('.hud-bar-text, .hud-dashboard-center, .hud-dashboard-center .stat-value, .powerup-pill strong').evaluateAll((parts, sides) =>
       parts.every((part) => {
         const { left, right, top, bottom } = part.getBoundingClientRect();
         // The HUD lets clicks through, so what lies on top of it is found with that switched off.
@@ -44,8 +66,8 @@ for (const [name, width, height] of [['a small phone', 360, 640], ['a phone held
         cockpit.style.pointerEvents = 'auto';
         const above = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
         cockpit.style.pointerEvents = '';
-        return left >= 0 && right <= innerWidth && cockpit.contains(above);
-      }));
+        return left >= sides.left && right <= innerWidth - sides.right && cockpit.contains(above);
+      }), notch);
     expect(free).toBe(true);
 
     await page.getByRole('button', { name: 'Pause' }).tap();
