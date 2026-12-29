@@ -39,9 +39,9 @@ The tests in `e2e/` use a separate build (`dist-e2e`, made with `VITE_E2E=1`). O
 - `server.spec.ts`: real runs, flown by `autopilot.ts`, are accepted and credited once, also after a lost answer or a sleeping server; tickets, upgrades, leaderboard, live feed, admin panel.
 - `wallet.spec.ts`: linking and withdrawing with a fake wallet that signs with a real key, also on the wrong network and with admin approval. No request reaches the real chain.
 - `offline.spec.ts`: a second visit without a connection.
-- `mobile.spec.ts`: touch, and that every button can be reached on a small phone, a phone held sideways, and a tablet.
+- `mobile.spec.ts`: touch, and that every button can be reached and no text runs off the screen. It does this on small phones, phones with a notch, both also held sideways, and on a tablet.
 
-After a failure, `npx playwright show-trace test-results/<test>/trace.zip` replays what happened.
+After a failure, `npx playwright show-trace test-results/<test>/trace.zip` replays what happened. On GitHub, the page of the run names the failed test, and the file `playwright-report` there has the recording of its second try.
 
 ## Check by hand
 
