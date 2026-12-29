@@ -43,7 +43,8 @@ test('a first run played while the server sleeps is kept and sent later', async 
   await wake();
   await goOnline(page);
   await expect.poll(async () => (await serverPilot(page)).highScore).toBe(run.score);
-  expect(await page.evaluate(pendingRuns)).toBe('[]');
+  // The server knows it a moment before its answer is back here.
+  await expect.poll(() => page.evaluate(pendingRuns)).toBe('[]');
 });
 
 test('a returning pilot can play without the server for as long as there are tickets', async ({ page }) => {
