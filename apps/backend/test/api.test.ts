@@ -129,7 +129,7 @@ const drift = (): Direction => 0;
 
 /** Flies a run with this seed, and returns what a browser would send. */
 function fly(seed: number, runId: string = crypto.randomUUID(), more: Partial<RunSetup> = {}, steer: (run: Simulation) => Direction = autopilot) {
-  const setup = { seed, width: 1280, height: 800, shieldLevel: 1, fuelLevel: 1, gold: false, speedScale: 1, spawnScale: 1, ...more };
+  const setup = { rules: sim.RULES_VERSION, seed, width: 1280, height: 800, shieldLevel: 1, fuelLevel: 1, gold: false, speedScale: 1, spawnScale: 1, ...more };
   const run = new sim.Simulation(setup);
   const log = new sim.SteeringLog();
   while (!run.over) {
@@ -138,7 +138,7 @@ function fly(seed: number, runId: string = crypto.randomUUID(), more: Partial<Ru
     run.step(direction);
   }
   const { speedScale: _speed, spawnScale: _spawn, ...sent } = setup;
-  return { totals: run.totals(), body: { ...sent, runId, rules: sim.RULES_VERSION, ticks: run.tick, steering: log.toString() } };
+  return { totals: run.totals(), body: { ...sent, runId, ticks: run.tick, steering: log.toString() } };
 }
 
 /** A ticket with a chosen seed, as if the server had drawn it. */
@@ -273,7 +273,9 @@ test('forged runs are refused', async () => {
     ['upgrades it does not have', upgraded],
     ['another window size', { ...body, width: 900 }],
     ['an endless playing field', { ...body, width: 1_000_000 }],
-    ['old rules', { ...body, rules: 0 }],
+    ['rules from before steering was recorded', { ...body, rules: 0 }],
+    ['rules that do not exist yet', { ...body, rules: sim.RULES_VERSION + 1 }],
+    ['the rules of another version than it was flown by', { ...body, rules: sim.OLDEST_RULES }],
     ['no id', { ...body, runId: 'abc' }],
     ['only numbers, as old versions sent them', { runId: body.runId, distance: 600, coins: 40, cargoCollected: 4, timeSurvived: 18 }],
   ];
@@ -287,6 +289,15 @@ test('forged runs are refused', async () => {
   assert.equal((await post('/user/sync', body, other.key)).status, 400, 'the ticket of another pilot');
   assert.equal((await stored(pilot)).coins, 0);
   assert.equal((await post('/user/sync', body, pilot.key)).status, 200, 'the honest run still counts');
+});
+
+test('a run by the rules before the last update still counts', async () => {
+  const pilot = await newPilot();
+  const seed = findSeed((totals) => totals.coins > 0, drift);
+  const { totals, body } = fly(seed, await ticketFor(pilot, seed), { rules: sim.OLDEST_RULES, width: 412, height: 839 }, drift);
+  const { status, body: answer } = await post('/user/sync', body, pilot.key);
+  assert.equal(status, 200, answer.message);
+  assert.equal(answer.score, runs.scoreOf(totals));
 });
 
 test('a first run without a ticket counts only for a new pilot', async () => {

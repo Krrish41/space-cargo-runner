@@ -4,7 +4,6 @@ import { storage } from './storage';
 /** How a run was flown. The server plays it again from this and does not look at the result. */
 export interface FlightRecord extends Omit<RunSetup, 'speedScale' | 'spawnScale'> {
   runId: string;
-  rules: number;
   ticks: number;
   steering: string;
 }

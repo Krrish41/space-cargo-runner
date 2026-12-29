@@ -1,6 +1,6 @@
 import type { RunTicket, Ship } from '@prisma/client';
 import { isUuid } from './players';
-import { isField, MAX_STEERING_LENGTH, MAX_TICKS, replayRun, RULES_VERSION, TICKS_PER_SECOND } from './sim';
+import { isField, MAX_STEERING_LENGTH, MAX_TICKS, OLDEST_RULES, replayRun, RULES_VERSION, TICKS_PER_SECOND } from './sim';
 import type { RunSetup } from './sim';
 
 /**
@@ -48,8 +48,10 @@ export function readRun(
 ): FlownRun | string {
   const { runId, rules, seed, width, height, shieldLevel, fuelLevel, gold, ticks, steering } = body;
   if (!isUuid(runId)) return 'Missing or invalid runId';
-  if (rules !== RULES_VERSION) return 'This run was played with an older version of the game. Reload the page.';
-  if (!isField(width, height)) return 'The playing field has an impossible size';
+  if (typeof rules !== 'number' || !Number.isInteger(rules) || rules < OLDEST_RULES || rules > RULES_VERSION) {
+    return 'This run was played with another version of the game. Reload the page.';
+  }
+  if (!isField(width, height, rules)) return 'The playing field has an impossible size';
   if (!isLevel(shieldLevel, pilot.ship?.shieldLevel ?? 1) || !isLevel(fuelLevel, pilot.ship?.fuelLevel ?? 1)) {
     return 'The ship does not have these upgrades';
   }
@@ -65,7 +67,7 @@ export function readRun(
   // Which skins are unlocked is known only to the browser, so `gold` is taken as it comes.
   return {
     runId,
-    setup: { ...origin, width: width as number, height: height as number, shieldLevel, fuelLevel, gold: gold === true },
+    setup: { ...origin, rules, width: width as number, height: height as number, shieldLevel, fuelLevel, gold: gold === true },
     steering,
     ticks,
     seconds: ticks / TICKS_PER_SECOND,

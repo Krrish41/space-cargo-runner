@@ -26,15 +26,11 @@ import 'phaser-src/gameobjects/DisplayList.js';
 import 'phaser-src/gameobjects/GameObjectCreator.js';
 import 'phaser-src/gameobjects/GameObjectFactory.js';
 import 'phaser-src/gameobjects/UpdateList.js';
-import 'phaser-src/gameobjects/graphics/GraphicsCreator.js';
-import 'phaser-src/gameobjects/graphics/GraphicsFactory.js';
 import 'phaser-src/gameobjects/image/ImageFactory.js';
 import 'phaser-src/gameobjects/particles/ParticleEmitterFactory.js';
 import 'phaser-src/gameobjects/text/TextFactory.js';
 import 'phaser-src/input/index.js';
 import 'phaser-src/input/keyboard/index.js';
-import 'phaser-src/loader/LoaderPlugin.js';
-import 'phaser-src/loader/filetypes/ImageFile.js';
 import 'phaser-src/scene/ScenePlugin.js';
 import 'phaser-src/time/Clock.js';
 import 'phaser-src/tweens/TweenManager.js';
@@ -46,7 +42,7 @@ export default {
   Display: { Color },
   Game,
   Input: { Keyboard: { KeyCodes } },
-  Scale: { ...Scale, RESIZE: Scale.ScaleModes.RESIZE },
+  Scale: { ...Scale, NONE: Scale.ScaleModes.NONE },
   Scene,
   Scenes: { Events: SceneEvents },
 };

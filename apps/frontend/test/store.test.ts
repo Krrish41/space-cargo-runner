@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { MISSIONS, pilotRank } from 'shared';
+import { MISSIONS, pilotRank, RULES_VERSION } from 'shared';
 import { installBrowser, loadApp } from './setup';
 
 let items: Map<string, string>;
@@ -79,7 +79,7 @@ test('damaged or blocked storage falls back to a new pilot', async () => {
   blocked.play({ distance: 10 });
   expect(blocked.useStore.getState().gameState).toBe('GAME_OVER');
   // Tickets and the key live in memory then, for as long as the page is open.
-  blocked.tickets.add('p', [{ id: 'a', seed: 1, speedScale: 1, spawnScale: 1 }]);
+  blocked.tickets.add('p', RULES_VERSION, [{ id: 'a', seed: 1, speedScale: 1, spawnScale: 1 }]);
   expect(blocked.tickets.take('p')).toMatchObject({ id: 'a', counts: true });
   expect(blocked.tickets.missing('p')).toBe(10);
   const { pilotKey } = await import('../src/lib/pilotKey');

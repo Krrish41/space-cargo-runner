@@ -42,11 +42,12 @@ const setWalletNeeded = (walletNeeded: boolean) => {
   useStore.setState({ walletNeeded });
 };
 
-/** Puts new tickets into the stock. Tickets for other rules mean that this page is too old. */
+/** Puts new tickets into the stock. Tickets for newer rules mean that this page is too old. */
 function storeTickets(pilot: string | undefined, offer: TicketOffer): void {
   if (!pilot || !offer.tickets) return;
-  if (offer.rules === RULES_VERSION) tickets.add(pilot, offer.tickets);
-  else useStore.setState({ connection: 'outdated' });
+  const rules = offer.rules ?? 1;
+  if (rules > RULES_VERSION) useStore.setState({ connection: 'outdated' });
+  else tickets.add(pilot, rules, offer.tickets);
 }
 
 export function startSession(): void {

@@ -131,6 +131,22 @@ test('tickets are used once, belong to one pilot, and run out offline', async ()
   expect(old.tickets.take('public-1').counts).toBe(false);
 });
 
+test('while an update is rolled out, runs follow the rules of the server that gave the ticket', async () => {
+  const withTickets = (rules: number): Reply => ({ status: 200, body: { success: true, user: pilot(), rules, tickets: TICKETS } });
+  serve(() => ok(pilot()), () => withTickets(RULES_VERSION - 1));
+  const app = await loadApp();
+  await app.session.connect();
+  expect(app.useStore.getState().connection).toBe('online');
+  expect(app.tickets.take('public-1')).toMatchObject({ id: 'ticket-1', rules: RULES_VERSION - 1, counts: true });
+  expect(app.tickets.missing('public-1')).toBe(10);
+
+  // The server is new now. Its tickets replace the old ones.
+  serve(() => ok(pilot()), () => withTickets(RULES_VERSION));
+  await app.session.connect();
+  expect(app.tickets.missing('public-1')).toBe(10 - TICKETS.length);
+  expect(app.tickets.take('public-1').rules).toBe(RULES_VERSION);
+});
+
 test('a page that is too old asks for a reload and stops trying', async () => {
   let asked = 0;
   serve(() => ok(pilot()), () => {

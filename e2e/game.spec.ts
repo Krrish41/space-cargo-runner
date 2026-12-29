@@ -61,6 +61,29 @@ test('things are drawn where the rules say they are', async ({ page }) => {
   // The picture is at most one tick behind: 1/60 s at no more than 16 px per tick.
   expect(Math.max(...offsets)).toBeLessThan(17);
 });
+
+test('a run needs no new graphics programs, which would stop it for a moment', async ({ page }) => {
+  await page.addInitScript(() => {
+    for (const { prototype } of [WebGLRenderingContext, WebGL2RenderingContext]) {
+      const { linkProgram } = prototype;
+      prototype.linkProgram = function link(program) {
+        Reflect.set(window, 'programs', (Reflect.get(window, 'programs') ?? 0) + 1);
+        linkProgram.call(this, program);
+      };
+    }
+  });
+  const programs = () => page.evaluate(() => Reflect.get(window, 'programs') as number);
+  await openGame(page);
+  await startQuietRun(page);
+  const before = await programs();
+  expect(before).toBeGreaterThan(0);
+  for (const kind of ['Cargo', 'Data cache', 'Fuel', 'Magnet', 'Mine'] as const) await put(page, kind);
+  await put(page, 'Asteroid', -300, -300);
+  await put(page, 'Debris', 300, -300);
+  await playFor(page, 300);
+  expect(await programs()).toBe(before);
+});
+
 test('pausing stops the clock', async ({ page }) => {
   await openGame(page);
   await startQuietRun(page);
@@ -156,7 +179,16 @@ test('a resize during a run shows the whole field, and the next run fits the win
 
   await crash(page);
   await page.getByRole('button', { name: 'Play again' }).click();
-  await expect.poll(look).toEqual({ size: [800, 450], corners: [[0, 0], [800, 450]], ship: [400, 350] });
+  // A low window gets a field of the same shape that is high enough to play on.
+  await expect.poll(look).toEqual({ size: [1138, 640], corners: [[0, 0], [800, 450]], ship: [400, 380] });
+
+  // In the menu a larger window also gets a larger sky.
+  await crash(page);
+  await page.getByRole('button', { name: 'Return to menu' }).click();
+  const stars = () => page.evaluate(() => Reflect.get(window.__scr.game.scene.getScene('MainScene'), 'stars') as number);
+  await expect.poll(stars).toBeLessThan(200);
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await expect.poll(stars).toBeGreaterThan(300);
 });
 
 test('a real run ends with a report that adds up', async ({ page }) => {

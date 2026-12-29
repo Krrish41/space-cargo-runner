@@ -8,7 +8,17 @@ export const SPRITES = [
   'power-shield', 'power-magnet', 'power-double', 'power-slow',
 ];
 
-/** Starts the downloads at once, while the game engine is still loading. */
-export function preloadSprites(): void {
-  for (const name of SPRITES) new Image().src = spriteUrl(name);
+let pictures: Promise<(HTMLImageElement | null)[]> | undefined;
+
+/**
+ * Loads all of them, in the order of SPRITES. The first call is made while the game engine
+ * is still loading. A picture that cannot be loaded is null.
+ */
+export function loadPictures(): Promise<(HTMLImageElement | null)[]> {
+  pictures ??= Promise.all(SPRITES.map(async (name) => {
+    const image = new Image();
+    image.src = spriteUrl(name);
+    return image.decode().then(() => image, () => null);
+  }));
+  return pictures;
 }

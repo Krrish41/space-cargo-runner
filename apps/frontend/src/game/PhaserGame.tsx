@@ -4,24 +4,47 @@ import { useStore } from '../store/useStore';
 import { MainScene } from './scenes/MainScene';
 import { Preloader } from './scenes/Preloader';
 
+/** Canvas pixels per window pixel. Above 2 nobody sees a difference, and the phone would only work harder. */
+const sharpness = () => Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+
 /** The canvas behind the cockpit. Loaded on demand because Phaser is the largest part of the app. */
 export default function PhaserGame() {
   const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    const box = container.current!;
+    /** Size of the canvas in its own pixels. `zoom` takes it back to the size of the window. */
+    const size = () => {
+      const pixels = sharpness();
+      return { width: Math.round(box.clientWidth * pixels) || 1, height: Math.round(box.clientHeight * pixels) || 1, zoom: 1 / pixels };
+    };
     const game = new Phaser.Game({
       type: Phaser.AUTO,
-      parent: container.current ?? undefined,
+      parent: box,
       backgroundColor: '#0a0a2a',
       banner: false,
-      // Plain image elements, so the pictures from preloadSprites() are used instead of loaded again.
-      loader: { imageLoadType: 'HTMLImageElement' },
-      scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
+      // One texture per batch is one graphics program. Phaser would build another one, in the
+      // middle of a run, for every number of textures it meets.
+      render: { maxTextures: 1, mipmapFilter: 'LINEAR_MIPMAP_LINEAR' },
+      scale: { mode: Phaser.Scale.NONE, ...size() },
       scene: [Preloader, MainScene],
     });
+
+    const observer = new ResizeObserver(() => {
+      const { width, height, zoom } = size();
+      const { scale } = game;
+      if (!game.isBooted || (scale.width === width && scale.height === height)) return;
+      scale.zoom = zoom;
+      scale.resize(width, height);
+    });
+    observer.observe(box);
+
     // Only in the build used by the browser tests (see docs/testing.md).
     if (import.meta.env.VITE_E2E === '1') Object.assign(window, { __scr: { game, store: useStore } });
-    return () => game.destroy(true);
+    return () => {
+      observer.disconnect();
+      game.destroy(true);
+    };
   }, []);
 
   return <div id="phaser-container" ref={container} />;

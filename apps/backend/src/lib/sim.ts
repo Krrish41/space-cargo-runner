@@ -11,7 +11,12 @@
  */
 
 /** Raise this with every change that alters the outcome of a run. */
-export const RULES_VERSION = 1;
+export const RULES_VERSION = 2;
+/**
+ * Runs by these older rules still count, so an update costs nobody a run.
+ * Version 1 put the same few things on a field of any width, and the field was exactly the window.
+ */
+export const OLDEST_RULES = 1;
 
 export const TICKS_PER_SECOND = 60;
 export const TICK_MS = 1000 / TICKS_PER_SECOND;
@@ -35,6 +40,8 @@ export const POWER_UP_SECONDS: Record<PowerUpKind, number> = {
 const POWER_UP_KINDS = Object.keys(POWER_UP_SECONDS) as PowerUpKind[];
 
 export interface RunSetup {
+  /** The version of the rules, from OLDEST_RULES to RULES_VERSION. */
+  rules: number;
   seed: number;
   /** Size of the playing field in pixels. It stays the same for the whole run. */
   width: number;
@@ -80,7 +87,11 @@ export const SHIP_MARGIN = 100;
 const SHIP_REACH = (SHIP_SIZE * 0.7) / 2;
 const ITEM_SIZE = 82;
 
-const FIELD = { minWidth: 200, maxWidth: 2560, minHeight: 200, maxHeight: 1600 };
+/** Every screen gets a field of similar size, and the picture is scaled to the window. */
+const FIELD = { minWidth: 480, maxWidth: 1600, minHeight: 640, maxHeight: 1200 };
+const OLD_FIELD = { minWidth: 200, maxWidth: 2560, minHeight: 200, maxHeight: 1600 };
+/** Up to this width things appear at the normal rate. A wider field gets more, or it would be nearly empty. */
+const NORMAL_WIDTH = 640;
 
 const INVULNERABLE_MS = 1000;
 const KNOCKBACK_MS = 260;
@@ -89,18 +100,20 @@ const FUEL_PER_TANK = 30;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-/** The playing field for a window of this size. */
+/** The playing field for a window of this size, with the same proportions if possible. */
 export function fieldFor(width: number, height: number): { width: number; height: number } {
+  const enlarge = Math.max(1, FIELD.minWidth / width, FIELD.minHeight / height);
+  const scale = Math.min(enlarge, FIELD.maxWidth / width, FIELD.maxHeight / height);
   return {
-    width: Math.round(clamp(width, FIELD.minWidth, FIELD.maxWidth)),
-    height: Math.round(clamp(height, FIELD.minHeight, FIELD.maxHeight)),
+    width: Math.round(clamp(width * scale, FIELD.minWidth, FIELD.maxWidth)),
+    height: Math.round(clamp(height * scale, FIELD.minHeight, FIELD.maxHeight)),
   };
 }
 
-export function isField(width: unknown, height: unknown): boolean {
+export function isField(width: unknown, height: unknown, rules: number): boolean {
   if (!Number.isInteger(width) || !Number.isInteger(height)) return false;
-  const field = fieldFor(width as number, height as number);
-  return field.width === width && field.height === height;
+  const { minWidth, maxWidth, minHeight, maxHeight } = rules === 1 ? OLD_FIELD : FIELD;
+  return clamp(width as number, minWidth, maxWidth) === width && clamp(height as number, minHeight, maxHeight) === height;
 }
 
 export const isHazard = (kind: EntityKind): kind is HazardKind => kind === 'Asteroid' || kind === 'Mine' || kind === 'Debris';
@@ -130,6 +143,7 @@ export class Simulation {
   failure: string | null = null;
 
   private randomState: number;
+  private readonly spawnRate: number;
   private spawnTimer = 0;
   private extraSpawnAt = Infinity;
   private push = { speed: 0, until: 0 };
@@ -137,6 +151,7 @@ export class Simulation {
   constructor(setup: RunSetup) {
     this.setup = setup;
     this.randomState = setup.seed | 0;
+    this.spawnRate = setup.spawnScale * (setup.rules === 1 ? 1 : clamp(setup.width / NORMAL_WIDTH, 1, 2.2));
     this.maxHealth = setup.shieldLevel * 100;
     this.maxFuel = setup.fuelLevel * 100;
     this.health = this.maxHealth;
@@ -306,7 +321,7 @@ export class Simulation {
 
     const seconds = now / 1000;
     this.spawnTimer += TICK_MS;
-    if (this.spawnTimer <= Math.max(380, 1080 - seconds * 9 - this.distance * 0.15) / this.setup.spawnScale) return;
+    if (this.spawnTimer <= Math.max(380, 1080 - seconds * 9 - this.distance * 0.15) / this.spawnRate) return;
     this.spawnTimer = 0;
 
     const x = this.between(50, this.setup.width - 50);

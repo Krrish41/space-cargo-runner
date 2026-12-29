@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { fieldFor, RULES_VERSION, SHIP_MARGIN, SHIP_SIZE, Simulation, SteeringLog, TICK_MS } from 'shared';
+import { fieldFor, SHIP_MARGIN, SHIP_SIZE, Simulation, SteeringLog, TICK_MS } from 'shared';
 import type { Direction, Entity, EntityKind, SimEvent } from 'shared';
 import { tickets } from '../../lib/tickets';
 import type { Flight } from '../../lib/tickets';
@@ -7,6 +7,7 @@ import { useStore } from '../../store/useStore';
 import type { GameState } from '../../store/useStore';
 import { POWER_UPS } from '../powerUps';
 import { GameSound } from '../sound';
+import { ATLAS, SHAPE_SCALE } from './Preloader';
 
 type Keys = Record<'left' | 'right' | 'a' | 'd', Phaser.Input.Keyboard.Key>;
 
@@ -15,7 +16,7 @@ interface BackgroundDot {
   depthSpeed: number;
 }
 
-const TEXTURES: Record<EntityKind, string> = {
+const PICTURES: Record<EntityKind, string> = {
   Asteroid: 'asteroid',
   Mine: 'mine',
   Debris: 'debris',
@@ -28,7 +29,8 @@ const TEXTURES: Record<EntityKind, string> = {
   'Slow Motion': POWER_UPS['Slow Motion'].texture,
 };
 
-const STARS = 240;
+/** One star for this many square pixels of sky. */
+const SKY_PER_STAR = 4500;
 const PICKUP_FLASH_MS = 100;
 /** A frame longer than this slows the game down instead of jumping ahead. */
 const MAX_LAG_MS = 200;
@@ -63,6 +65,7 @@ export class MainScene extends Phaser.Scene {
 
   private keys?: Keys;
   private background: BackgroundDot[] = [];
+  private stars = 0;
   /** One sprite per thing on the field. They are used again instead of being created for each thing. */
   private items: Phaser.GameObjects.Image[] = [];
   private labels = new Map<string, Phaser.GameObjects.Text[]>();
@@ -76,12 +79,14 @@ export class MainScene extends Phaser.Scene {
 
   create() {
     this.fitField();
+    this.edges = [0, 1].map(() => this.add.image(0, 0, ATLAS, 'dust-streak').setAlpha(0.35).setVisible(false));
     this.createBackground();
-    this.ship = this.add.image(0, 0, 'ship').setBlendMode(Phaser.BlendModes.SCREEN);
-    this.sparks = this.add.particles(0, 0, 'spark', {
+    this.ship = this.add.image(0, 0, ATLAS, 'ship');
+    this.sparks = this.add.particles(0, 0, ATLAS, {
+      frame: 'spark',
       speed: { min: 40, max: 260 },
       lifespan: { min: 260, max: 520 },
-      scale: { start: 1, end: 0.15 },
+      scale: { start: SHAPE_SCALE, end: SHAPE_SCALE * 0.15 },
       alpha: { start: 0.9, end: 0 },
       blendMode: Phaser.BlendModes.ADD,
       emitting: false,
@@ -89,6 +94,9 @@ export class MainScene extends Phaser.Scene {
 
     this.resetShip();
     this.setUpInput();
+    // A flash needs a graphics program of its own. Building it now, with a fade from the colour of
+    // the sky, keeps the first hit in a run from stopping the game for a moment.
+    this.cameras.main.flash(300, 10, 10, 42);
 
     this.scale.on(Phaser.Scale.Events.RESIZE, this.onResize, this);
     this.game.events.on(Phaser.Core.Events.HIDDEN, this.onHidden, this);
@@ -99,20 +107,23 @@ export class MainScene extends Phaser.Scene {
     });
   }
 
+  /** Fills the sky, again if the window has changed so much that it would look empty or crowded. */
   private createBackground() {
     const { left, top, width, height } = this.view;
-    const add = (texture: string, count: number, scale: [number, number], alpha: [number, number], speed: [number, number]) => {
+    const stars = Math.round((width * height) / SKY_PER_STAR);
+    if (Math.abs(stars - this.stars) <= this.stars / 4) return;
+    this.stars = stars;
+    const add = (picture: string, count: number, scale: [number, number], alpha: [number, number], speed: [number, number]) => {
       for (let i = 0; i < count; i += 1) {
-        const sprite = this.add.image(left + Math.random() * width, top + Math.random() * height, texture);
-        sprite.setScale(lerp(...scale, Math.random())).setAlpha(lerp(...alpha, Math.random()));
-        if (texture === 'dust-streak') sprite.setBlendMode(Phaser.BlendModes.ADD);
+        const sprite = this.add.image(left + Math.random() * width, top + Math.random() * height, ATLAS, picture);
+        sprite.setScale(lerp(...scale, Math.random()) * SHAPE_SCALE).setAlpha(lerp(...alpha, Math.random())).setDepth(-1);
         this.background.push({ sprite, depthSpeed: lerp(...speed, Math.random()) });
       }
     };
+    for (const { sprite } of this.background) sprite.destroy();
     this.background = [];
-    add('star', STARS, [0.45, 1.7], [0.25, 1], [0.35, 1.4]);
-    add('dust-streak', 36, [0.5, 1.4], [0.08, 0.28], [1.2, 2.4]);
-    this.edges = [0, 1].map(() => this.add.image(0, 0, 'dust-streak').setAlpha(0.35).setVisible(false));
+    add('star', stars, [0.45, 1.7], [0.25, 1], [0.35, 1.4]);
+    add('dust-streak', Math.round(stars / 7), [0.5, 1.4], [0.08, 0.28], [1.2, 2.4]);
   }
 
   private setUpInput() {
@@ -140,9 +151,11 @@ export class MainScene extends Phaser.Scene {
     else this.input.keyboard?.clearCaptures();
   }
 
-  /** Makes the playing field as large as the window. Only possible between two runs. */
+  /** Makes a playing field for this window. Only possible between two runs. */
   private fitField() {
-    this.field = fieldFor(this.scale.width, this.scale.height);
+    // The canvas can have more pixels than the window, and scale.zoom is the difference.
+    const { width, height, zoom } = this.scale;
+    this.field = fieldFor(width * zoom, height * zoom);
     this.fitCamera();
   }
 
@@ -165,6 +178,7 @@ export class MainScene extends Phaser.Scene {
       this.fitField();
       this.resetShip();
     }
+    this.createBackground();
     const { left, top, width, height } = this.view;
     for (const { sprite } of this.background) {
       if (sprite.x < left || sprite.x > left + width || sprite.y > top + height) {
@@ -187,8 +201,8 @@ export class MainScene extends Phaser.Scene {
     const { user, shieldLevel, fuelLevel, selectedSkinId } = useStore.getState();
     this.clearRun();
     this.flight = tickets.take(user.publicId);
-    const { seed, speedScale, spawnScale } = this.flight;
-    this.sim = new Simulation({ ...this.field, seed, speedScale, spawnScale, shieldLevel, fuelLevel, gold: selectedSkinId === 'gold' });
+    const { rules, seed, speedScale, spawnScale } = this.flight;
+    this.sim = new Simulation({ ...this.field, rules, seed, speedScale, spawnScale, shieldLevel, fuelLevel, gold: selectedSkinId === 'gold' });
     this.log = new SteeringLog();
     this.lag = 0;
     this.hudAt = 0;
@@ -263,7 +277,7 @@ export class MainScene extends Phaser.Scene {
       }
     }
     // A slow shimmer on part of the stars is enough to keep the sky alive.
-    for (let i = Math.floor(time / 16) % 8; i < STARS; i += 8) {
+    for (let i = Math.floor(time / 16) % 8; i < this.stars; i += 8) {
       const { sprite } = this.background[i];
       sprite.alpha = 0.6 + 0.4 * Math.sin((time + sprite.x * 40) / 600);
     }
@@ -275,7 +289,7 @@ export class MainScene extends Phaser.Scene {
     this.paintShip(sim);
 
     const { entities } = sim;
-    while (this.items.length < entities.length) this.items.push(this.add.image(0, 0, 'cargo').setVisible(false));
+    while (this.items.length < entities.length) this.items.push(this.add.image(0, 0, ATLAS, 'cargo').setVisible(false));
     this.items.forEach((item, index) => {
       const entity = entities[index] as Entity | undefined;
       if (!entity) item.setVisible(false);
@@ -284,9 +298,8 @@ export class MainScene extends Phaser.Scene {
   }
 
   private drawItem(item: Phaser.GameObjects.Image, entity: Entity, now: number, share: number) {
-    const texture = TEXTURES[entity.kind];
-    if (item.texture.key !== texture) item.setTexture(texture);
-    item.setBlendMode(entity.kind in POWER_UPS ? Phaser.BlendModes.ADD : Phaser.BlendModes.SCREEN);
+    const picture = PICTURES[entity.kind];
+    if (item.frame.name !== picture) item.setFrame(picture);
     item.setVisible(true).setDisplaySize(entity.size, entity.size);
     item.setPosition(lerp(entity.lastX, entity.x, share), lerp(entity.lastY, entity.y, share));
     item.setAngle((entity.spin * (now - entity.bornAt + share * TICK_MS)) / 1000);
@@ -380,13 +393,13 @@ export class MainScene extends Phaser.Scene {
     this.captureKeys(false);
     this.gameSound.stopMusic();
 
-    const { width, height, seed, shieldLevel, fuelLevel, gold } = sim.setup;
+    const { width, height, rules, seed, shieldLevel, fuelLevel, gold } = sim.setup;
     useStore.getState().finishRun({
       totals: sim.totals(),
       failure: sim.failure ?? '',
       counts: this.flight.counts,
       record: {
-        runId: this.flight.id, rules: RULES_VERSION, seed, width, height, shieldLevel, fuelLevel, gold,
+        runId: this.flight.id, rules, seed, width, height, shieldLevel, fuelLevel, gold,
         ticks: sim.tick, steering: this.log.toString(),
       },
     });
@@ -457,6 +470,7 @@ export class MainScene extends Phaser.Scene {
         fontStyle: 'bold',
         stroke: '#020408',
         strokeThickness: 4,
+        resolution: Math.max(1, this.cameras.main.zoom),
       });
       label.setOrigin(0.5).setDepth(20);
       this.labels.set(text, [...known, label]);

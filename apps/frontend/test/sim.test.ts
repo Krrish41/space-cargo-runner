@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { fieldFor, isField, MAX_TICKS, POWER_UP_SECONDS, replayRun, Simulation, SteeringLog, TICKS_PER_SECOND } from 'shared';
+import { fieldFor, isField, MAX_TICKS, POWER_UP_SECONDS, replayRun, RULES_VERSION, Simulation, SteeringLog, TICKS_PER_SECOND } from 'shared';
 import type { Direction, Entity, EntityKind, RunSetup } from 'shared';
 import { autopilot } from '../../../e2e/autopilot';
 
-const SETUP: RunSetup = { seed: 7, width: 1280, height: 800, shieldLevel: 1, fuelLevel: 1, gold: false, speedScale: 1, spawnScale: 1 };
+const SETUP: RunSetup = { rules: RULES_VERSION, seed: 7, width: 1280, height: 800, shieldLevel: 1, fuelLevel: 1, gold: false, speedScale: 1, spawnScale: 1 };
 
 /** A run in which nothing appears by itself. */
 function quietRun(more: Partial<RunSetup> = {}) {
@@ -36,15 +36,28 @@ function fly(setup: RunSetup, steer: (sim: Simulation) => Direction = autopilot)
 describe('playing a run again', () => {
   test('gives exactly the same result, on every kind of field', () => {
     for (let seed = -40; seed < 40; seed += 1) {
-      const setup = { ...SETUP, seed, ...(seed % 2 ? { width: 412, height: 839 } : { gold: true, fuelLevel: 3 }) };
+      const setup = { ...SETUP, seed, ...(seed % 2 ? { width: 480, height: 977 } : { gold: true, fuelLevel: 3 }) };
       const { sim, steering } = fly(setup);
       expect(replayRun(setup, steering, sim.tick)?.totals()).toEqual(sim.totals());
     }
   });
 
   test('a known run keeps its result', () => {
-    // If this fails, the rules have changed: raise RULES_VERSION, then update the numbers.
-    const { sim } = fly(SETUP);
+    // If this fails, the rules have changed: raise RULES_VERSION, keep the old rules working, and add the new numbers.
+    const known = fly(SETUP).sim;
+    expect([known.tick, known.totals(), known.failure]).toMatchInlineSnapshot(`
+      [
+        6300,
+        {
+          "cargoCollected": 47,
+          "coins": 570,
+          "distance": 7637,
+          "timeSurvived": 105,
+        },
+        "REASON: FUEL DEPLETED",
+      ]
+    `);
+    const { sim } = fly({ ...SETUP, rules: 1 });
     expect([sim.tick, sim.totals(), sim.failure]).toMatchInlineSnapshot(`
       [
         7260,
@@ -65,7 +78,7 @@ describe('playing a run again', () => {
     expect(replayRun(SETUP, steering, sim.tick + 1)).toBeNull();
     expect(replayRun(SETUP, steering, sim.tick - 1)).toBeNull();
     expect(replayRun(SETUP, `${steering}9<`, sim.tick)).toBeNull();
-    expect(replayRun(SETUP, steering.slice(0, -4), sim.tick)).toBeNull();
+    expect(replayRun(SETUP, steering.slice(0, steering.length / 2), sim.tick)).toBeNull();
     expect(replayRun({ ...SETUP, seed: 8 }, steering, sim.tick)).toBeNull();
     for (const text of ['<', '1e', '1e<<', 'constructor|', '-1<', '1.5>', '1e<\n']) expect(replayRun(SETUP, text, sim.tick), text).toBeNull();
   });
@@ -194,9 +207,35 @@ describe('the rules', () => {
   });
 });
 
-test('the playing field has a sane size', () => {
-  expect(fieldFor(1280.4, 799.6)).toEqual({ width: 1280, height: 800 });
-  expect(fieldFor(9000, 10)).toEqual({ width: 2560, height: 200 });
-  expect(isField(412, 839)).toBe(true);
-  for (const [width, height] of [[412.5, 839], [100, 839], [9000, 800], ['412', 839], [NaN, 1]]) expect(isField(width, height)).toBe(false);
+describe('the playing field', () => {
+  test('keeps the shape of the window, at a size that is fair to play on', () => {
+    expect(fieldFor(1280.4, 799.6)).toEqual({ width: 1280, height: 800 });
+    expect(fieldFor(412, 839)).toEqual({ width: 480, height: 977 }); // phone
+    expect(fieldFor(839, 412)).toEqual({ width: 1303, height: 640 }); // phone held sideways
+    expect(fieldFor(3840, 2000)).toEqual({ width: 1600, height: 833 });
+    expect(fieldFor(9000, 10)).toEqual({ width: 1600, height: 640 });
+  });
+
+  test('is checked by the rules of the run', () => {
+    for (const [width, height] of [[412, 839], [1920, 950], [3840, 2000], [9000, 10], [0.5, 3000]]) {
+      const field = fieldFor(width, height);
+      expect(isField(field.width, field.height, RULES_VERSION)).toBe(true);
+    }
+    for (const [width, height] of [[480.5, 839], [412, 839], [9000, 800], ['480', 839], [NaN, 640]]) expect(isField(width, height, RULES_VERSION)).toBe(false);
+    expect(isField(412, 839, 1)).toBe(true);
+  });
+
+  test('has more on it when it is wider', () => {
+    const things = (width: number, rules: number) => {
+      let count = 0;
+      for (let seed = 0; seed < 20; seed += 1) {
+        const sim = new Simulation({ ...SETUP, seed, width, rules, fuelLevel: 5, shieldLevel: 5 });
+        for (let tick = 0; tick < 1200 && !sim.over; tick += 1) sim.step(0);
+        count += sim.entities.length;
+      }
+      return count;
+    };
+    expect(things(1600, RULES_VERSION)).toBeGreaterThan(things(480, RULES_VERSION) * 1.7);
+    expect(things(1600, 1)).toBeLessThan(things(480, 1) * 1.3);
+  });
 });

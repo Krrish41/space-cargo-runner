@@ -7,6 +7,16 @@ export class GameSound {
   private context?: AudioContext;
   private hum?: { oscillator: OscillatorNode; vibrato: OscillatorNode; gain: GainNode };
 
+  /** Opening the sound device blocks the page for about 0.1 s, so it happens on the first tap and not during a run. */
+  constructor() {
+    for (const type of ['pointerup', 'keydown']) window.addEventListener(type, this.open, { once: true, capture: true });
+  }
+
+  private open = () => {
+    const { soundEnabled, musicEnabled } = useStore.getState();
+    if (soundEnabled || musicEnabled) this.resume();
+  };
+
   tone(frequency: number, duration: number, type: OscillatorType, volume: number): void {
     if (!useStore.getState().soundEnabled) return;
     const context = this.resume();
@@ -55,6 +65,7 @@ export class GameSound {
   }
 
   destroy(): void {
+    for (const type of ['pointerup', 'keydown']) window.removeEventListener(type, this.open, { capture: true });
     this.stopMusic();
     void this.context?.close();
     this.context = undefined;
