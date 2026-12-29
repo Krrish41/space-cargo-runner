@@ -4,6 +4,7 @@ import { storage } from '../../lib/storage';
 import { useStore } from '../../store/useStore';
 
 const TUTORIAL_KEY = 'tutorialSeen';
+const TOUCH = window.matchMedia('(pointer: coarse)').matches;
 
 export function MenuScreen() {
   const missions = useStore((state) => state.missions);
@@ -18,8 +19,10 @@ export function MenuScreen() {
           <div>
             <strong>First flight brief</strong>
             <span>
-              Steer with the arrow keys or A and D, or hold the left or right half of the screen. Collect cargo, fuel, and
-              power-ups. Dodge asteroids, mines, and debris. Press P or Space to pause.
+              {TOUCH
+                ? 'Hold the left or right half of the screen to steer.'
+                : 'Steer with the arrow keys or A and D. Press P or Space to pause.'}{' '}
+              Collect cargo, fuel, and power-ups. Dodge asteroids, mines, and debris.
             </span>
           </div>
           <button

@@ -20,7 +20,10 @@ export function PlayerPanel({ onRename }: { onRename: () => void }) {
             <User size={24} color={linked ? 'var(--primary)' : '#8899b5'} />
           </div>
           <div className="pilot-meta">
-            <span className="panel-label">{linked ? 'LINKED PILOT' : 'GUEST PILOT'}</span>
+            <span className="panel-label">
+              {linked ? 'LINKED PILOT' : 'GUEST PILOT'}
+              <span className="credits-short"> &middot; {coins} <Coins size={12} className="inline-icon" /></span>
+            </span>
             <button className="pilot-name" onClick={onRename} title="Change name">{username}</button>
           </div>
           <div className="wallet-credits">

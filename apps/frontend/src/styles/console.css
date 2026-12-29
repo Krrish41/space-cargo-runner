@@ -1097,6 +1097,13 @@
   touch-action: none;
 }
 
+/* The canvas can have more pixels than the window. */
+#phaser-container canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
 .center-stage {
   flex: 1;
   min-height: 0;
@@ -1307,16 +1314,19 @@
 .hud-bar-track {
   align-self: stretch;
   height: 12px;
-  overflow: hidden;
   border: 1px solid var(--bar);
   border-radius: 4px;
   background: #0a0f1c;
 }
 
-/* scaleX instead of width: the browser can animate it without a new layout. */
+/*
+ * scaleX instead of width: the browser can animate it without a new layout. The track must not
+ * cut it off with overflow: hidden, because preparing that mask stops the first seconds of a run.
+ */
 
 .hud-bar-fill {
   height: 100%;
+  border-radius: 3px;
   background: var(--bar);
   transform-origin: left;
   transition: transform 0.3s linear;
@@ -1825,11 +1835,6 @@
     right: 16px;
   }
 
-  .quick-controls {
-    top: 92px;
-    right: 16px;
-  }
-
   .hud-cockpit {
     padding: 16px;
     font-size: 1rem;
@@ -1892,11 +1897,6 @@
     z-index: 100;
   }
   
-  .screen-playing .wallet-panel-container,
-  .screen-paused .wallet-panel-container {
-    display: none;
-  }
-
   .player-id-panel {
     width: 100%;
     min-height: 48px;
@@ -1930,6 +1930,11 @@
 
   .wallet-credits {
     display: none !important;
+  }
+
+  .player-id-panel .credits-short {
+    display: inline;
+    color: var(--primary);
   }
 
   .player-id-panel .physical-btn {
@@ -1988,14 +1993,14 @@
 
   .mission-strip {
     width: 100%;
-    grid-template-columns: 1fr;
-    gap: 8px;
+    gap: 6px;
     margin-top: 0;
   }
 
   .mission-chip {
     min-height: 52px;
-    padding: 9px 10px;
+    padding: 7px 8px;
+    font-size: 0.72rem;
   }
 
   .live-comms-ticker {
@@ -2095,11 +2100,15 @@
     height: 14px;
   }
 
+  /* At the top, because the ship and the thumbs are at the bottom. */
   .quick-controls {
-    top: auto;
+    top: calc(env(safe-area-inset-top, 0px) + 94px);
     right: 8px;
-    bottom: calc(env(safe-area-inset-bottom, 20px) + 20px);
-    gap: 12px;
+  }
+
+  /* Sound and music are on the pause screen as well, so a phone needs only the pause button. */
+  .quick-controls .icon-btn:not(:first-child) {
+    display: none;
   }
 
   .icon-btn {
@@ -2217,6 +2226,11 @@
   }
 }
 
+/* Shown only where the wide pilot panel has no room for its credits. */
+.credits-short {
+  display: none;
+}
+
 /* Blinking status text (e.g. "Awaiting incoming transmissions...") */
 .blinking {
   animation: blink 1.6s steps(2, start) infinite;
@@ -2238,18 +2252,18 @@
 
   .hud-cluster {
     width: 100%;
-    transform: scale(0.9);
-    transform-origin: top center;
-    justify-content: center;
   }
-  
+
   .hud-cluster .hud-bars {
-    align-items: center;
+    flex: 1;
+    flex-direction: row;
+    gap: 16px;
   }
-  
-  .hud-cluster .hud-item {
-    align-items: center !important;
-    text-align: center;
+
+  /* The bars need the room of the pilot panel. */
+  .screen-playing .wallet-panel-container,
+  .screen-paused .wallet-panel-container {
+    display: none;
   }
 
   /* Phase 2: Refine the Score Dashboard for Mobile */
@@ -2304,13 +2318,169 @@
   .powerup-pill strong {
     font-size: 0.68rem;
   }
+}
 
+@media (min-width: 601px) and (max-width: 1024px) {
+  .hud-cockpit {
+    padding: 12px 16px;
+    font-size: 1rem;
+  }
 
-  /* Phase 3: Verify Bottom Controls */
+  .hud-top-container {
+    gap: 8px;
+  }
+
   .quick-controls {
-    top: auto;
-    bottom: calc(env(safe-area-inset-bottom, 20px) + 20px);
-    right: 15px;
+    top: 108px;
+    right: 16px;
+  }
+}
+
+/* A phone held sideways has little height, so things go side by side. */
+@media (max-height: 500px) and (min-width: 601px) {
+  .hud-top-container {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .hud-cluster,
+  .hud-dashboard-center {
+    flex: 1;
+    width: auto;
+    margin: 0;
+  }
+
+  .hud-bars {
+    min-width: 0;
+  }
+
+  .hud-bar-name span,
+  .quick-controls .icon-btn:not(:first-child) {
+    display: none;
+  }
+
+  .hud-cockpit {
+    padding: 8px 16px;
+  }
+
+  .quick-controls {
+    top: 60px;
+    right: 16px;
+  }
+
+  .console-overlay:not(.screen-playing):not(.screen-paused) .hud-cockpit {
+    display: none;
+  }
+
+  .center-stage {
+    padding: 0 12px 8px;
+  }
+
+  .console-overlay:not(.screen-playing):not(.screen-paused) .center-stage {
+    padding-top: 60px;
+  }
+
+  .wallet-panel-container {
+    top: 6px;
+    right: 12px;
+  }
+
+  .player-id-panel {
+    padding: 2px 12px;
+  }
+
+  .menu-screen {
+    align-self: stretch;
+    gap: 8px;
+    overflow-y: auto;
+  }
+
+  .menu-screen .neon-title {
+    position: absolute;
+    top: 10px;
+    left: 20px;
+    margin: 0;
+    font-size: 1.15rem;
+    letter-spacing: 2px;
+    text-align: left;
+  }
+
+  .tutorial-brief {
+    padding: 10px 14px;
+  }
+
+  .menu-screen > .live-comms-ticker {
+    flex-shrink: 0;
+    height: 96px;
+  }
+
+  .console-dashboard {
+    padding: 8px 12px;
+    gap: 8px;
+    border-radius: 12px 12px 0 0;
+  }
+
+  .dashboard-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .console-dashboard .physical-btn {
+    min-width: 0;
+    min-height: 40px;
+    padding: 6px 4px !important;
+    font-size: 0.72rem !important;
+  }
+
+  .crt-panel {
+    max-height: 100%;
+    padding: 12px 20px;
+  }
+
+  .game-over-panel {
+    width: min(760px, 100%);
+    overflow-y: auto;
+  }
+
+  .run-summary-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .run-summary-grid div {
+    min-height: 50px;
+    padding: 6px 4px;
+  }
+
+  .run-summary-grid strong {
+    font-size: 0.95rem;
+  }
+
+  .game-over-panel p {
+    margin: 0 0 6px;
+  }
+
+  .unlock-callout {
+    padding: 5px 12px;
+    font-size: 0.8rem;
+  }
+
+  .crt-panel .title {
+    margin-bottom: 8px;
+    font-size: 1.3rem;
+  }
+
+  .pause-stats {
+    margin-bottom: 8px;
+  }
+
+  .crt-panel .physical-btn {
+    min-height: 40px;
+    padding: 8px 16px;
+    font-size: 0.85rem;
   }
 }
 

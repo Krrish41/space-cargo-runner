@@ -20,6 +20,42 @@ test('the menu fits a phone and nothing is cut off sideways', async ({ page }) =
   }
 });
 
+for (const [name, width, height] of [['a small phone', 360, 640], ['a phone held sideways', 740, 360], ['a tablet', 820, 1180]] as const) {
+  test(`every button can be reached on ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openGame(page);
+    /** On the screen as a whole, without scrolling, and with nothing on top. */
+    const reach = async (button: string) => {
+      const found = page.getByRole('button', { name: button }).last();
+      await expect(found).toBeInViewport({ ratio: 1 });
+      await found.tap({ trial: true });
+    };
+    for (const button of ['Start engine', 'Upgrades', 'Withdraw', 'Guide', 'Link wallet']) await reach(button);
+
+    await startQuietRun(page);
+    await reach('Pause');
+    // The ship and the thumbs are in the lower half.
+    expect((await page.getByRole('button', { name: 'Pause' }).boundingBox())!.y).toBeLessThan(height / 3);
+    const free = await page.locator('.hud-bar-text, .hud-dashboard-center .stat-value').evaluateAll((parts) =>
+      parts.every((part) => {
+        const { left, right, top, bottom } = part.getBoundingClientRect();
+        // The HUD lets clicks through, so what lies on top of it is found with that switched off.
+        const cockpit = part.closest<HTMLElement>('.hud-cockpit')!;
+        cockpit.style.pointerEvents = 'auto';
+        const above = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+        cockpit.style.pointerEvents = '';
+        return left >= 0 && right <= innerWidth && cockpit.contains(above);
+      }));
+    expect(free).toBe(true);
+
+    await page.getByRole('button', { name: 'Pause' }).tap();
+    for (const button of ['Resume', 'Abort run', 'Sound', 'Music']) await reach(button);
+    await page.getByRole('main').getByRole('button', { name: 'Resume' }).tap();
+    await crash(page);
+    for (const button of ['Return to menu', 'Play again']) await reach(button);
+  });
+}
+
 test('touch steers the ship, and the pause button works', async ({ page }) => {
   await openGame(page);
   await startQuietRun(page);
