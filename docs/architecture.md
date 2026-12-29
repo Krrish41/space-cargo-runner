@@ -35,16 +35,19 @@ Rules that keep it fast:
 - **The scene writes to the store at most 10 times a second**, and each HUD part listens to its own value.
 - **Sprites and floating texts are reused** instead of created again.
 - **Nothing blurs or repaints the running game.** Bars move with `transform`, glows fade with `opacity`.
-- **Sprites are 256 px WebP files** in `src/assets`. They are drawn at about 100 px.
+- **The whole scene uses one texture.** `Preloader.ts` puts the 256 px WebP files from `src/assets` and the simple shapes on it. It has room for 12 pictures; a 13th needs a larger `CELL` grid. With several textures, Phaser builds another graphics program for every number of them it meets, and each one stopped the game for 30 to 80 ms.
+- **What a run needs is prepared before it starts:** the graphics program of the hit flash while loading, and the sound device on the first tap.
 - **A service worker keeps the game files.** A second visit starts from the cache, also without a connection. Wallet and admin code are not cached. The page itself always comes from the network if there is one, so a release is visible on the next visit.
 
 ## A run
 
 `sim.ts` calculates a run in steps of 1/60 second. It uses no clock and no `Math.random`: the same seed, field size, ship, and steering always give the same run. The scene draws between two steps, so the picture is smooth at any frame rate.
 
-The size of the playing field is fixed when a run starts. If the window changes during the run, the camera zooms.
+`fieldFor` gives every window a playing field between 480 x 640 and 1600 x 1200, with the shape of the window, and the camera scales it. So a phone has room to dodge, and a large monitor is not empty. Wider fields get more things: a simple test pilot earns about 700 credits per run on every screen from a tablet up, and about 420 on an upright phone.
 
-`RULES_VERSION` in `sim.ts` goes up with every change of the rules. The server refuses runs of another version and tells the page to reload.
+The field is fixed when a run starts. If the window changes during the run, the camera zooms. On phones the canvas has up to two pixels per window pixel, so the picture is sharp.
+
+`RULES_VERSION` in `sim.ts` goes up with every change of the rules. The server also accepts the versions back to `OLDEST_RULES`, and a run follows the rules that came with its ticket. So no run is lost while an update is rolled out, whichever side is updated first.
 
 ## Playing without the server
 
@@ -108,4 +111,4 @@ An open claim belongs to one wallet. The pilot cannot link another one before it
 
 - **Frontend:** a push to `main` runs all tests, builds, and publishes to GitHub Pages (`.github/workflows/deploy.yml`). The Pages source must be set to **GitHub Actions**.
 - **Backend:** Render builds from `main` with `npm run build`, which also applies changes in `schema.prisma` to the database. A change that would delete data stops the build. Make such a change by hand.
-- The site is usually published a few minutes before the backend. Until then runs are practice runs. Pages that are still open from before have to be reloaded, and say so.
+- The site is usually published a few minutes before the backend. Until then runs follow the older rules, and they count. Pages that are still open from before ask for a reload.

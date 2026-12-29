@@ -1,6 +1,28 @@
 # Space Cargo Runner: Release Notes
 
-## Next release
+## 29 December 2026
+
+### Better to play
+
+- Wide screens were nearly empty, and almost every run there ended without fuel. They now get more cargo, fuel, and rocks.
+- Phones get a larger playing field, so there is room to dodge, and a sharp picture instead of a coarse one.
+- The pause button on phones and tablets is at the top. It used to be under the thumb, on top of the ship.
+- Stars no longer shine through rocks and the ship.
+- The first briefing on a phone explains touch only.
+
+### Fixed
+
+- The game stopped for a moment, up to 0.1 seconds, at the start of a run and whenever a new kind of thing appeared.
+- On tablets and phones held sideways, the pilot panel covered the hull and fuel bars.
+- On a phone held sideways, Resume and Play again were cut off.
+- The menu on a phone did not show the credits.
+
+### For the update
+
+- The rules have changed (version 2). Runs of version 1 still count.
+- Credits per run go up on wide screens, by about 40% on a 1440 x 900 window. The two daily limits for withdrawals are the same as before.
+
+## 28 December 2026, evening
 
 ### Faster
 

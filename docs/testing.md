@@ -35,11 +35,11 @@ The API tests empty every table first. They never read `DATABASE_URL` from your 
 
 The tests in `e2e/` use a separate build (`dist-e2e`, made with `VITE_E2E=1`). Only that build has `window.__scr`, which gives a test the running game and the store. The published site does not have it.
 
-- `game.spec.ts`: steering, HUD, drawing, pause, resizing, crash and restart.
+- `game.spec.ts`: steering, HUD, drawing, pause, resizing, crash and restart, and that a run needs no new graphics programs.
 - `server.spec.ts`: real runs, flown by `autopilot.ts`, are accepted and credited once, also after a lost answer or a sleeping server; tickets, upgrades, leaderboard, live feed, admin panel.
 - `wallet.spec.ts`: linking and withdrawing with a fake wallet that signs with a real key, also on the wrong network and with admin approval. No request reaches the real chain.
 - `offline.spec.ts`: a second visit without a connection.
-- `mobile.spec.ts`: layout and touch on a phone.
+- `mobile.spec.ts`: touch, and that every button can be reached on a small phone, a phone held sideways, and a tablet.
 
 After a failure, `npx playwright show-trace test-results/<test>/trace.zip` replays what happened.
 
