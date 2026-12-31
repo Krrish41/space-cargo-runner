@@ -45,14 +45,15 @@ After a failure, `npx playwright show-trace test-results/<test>/trace.zip` repla
 
 ## Check by hand
 
-A fake wallet cannot show how a real wallet app behaves. After a change in `apps/frontend/src/wallet`, link once with the MetaMask extension and once inside the MetaMask app on a phone. Use a MetaMask that does not know the game's network yet, as new players do.
+A fake wallet cannot show how a real wallet app behaves. After a change in `apps/frontend/src/wallet`, link once with the MetaMask extension and once inside the MetaMask app on a phone. Use a MetaMask that does not know the game's network yet, as new players do. After a change in `packages/contracts/scripts/deploy.js`, open the page of that script once with the extension.
 
-Last done on 29 December 2026, with a new empty wallet each time:
+Last done, with a new wallet each time:
 
-| MetaMask | What was done |
-| :--- | :--- |
-| 13.61.1 for Chrome, with the real contract on a local chain | Link, reload, add the network, withdraw, tokens arrive |
-| 8.23.0 for Android, in an emulator | Link with one tap, reload, find the pilot of this wallet again, add the network, open the payment window, cancel |
+| Date | MetaMask | What was done |
+| :--- | :--- | :--- |
+| 29 December 2026 | 13.61.1 for Chrome, with the real contract on a local chain | Link, reload, add the network, withdraw, tokens arrive |
+| 29 December 2026 | 8.23.0 for Android, in an emulator | Link with one tap, reload, find the pilot of this wallet again, add the network, open the payment window, cancel |
+| 31 December 2026 | 13.61.1 for Chrome, on the page that deploys the contract | On a local chain: add the network, cancel, deploy, deploy again while the wallet is on another network. On SecureChain, with an empty wallet: open the payment window, cancel |
 
 The phone app needs no phone: the Android emulator, the APK from MetaMask's GitHub releases, and `adb reverse tcp:5192 tcp:5192` (the same for 3191) are enough. The game page can be inspected with `chrome://inspect`. The app adds a network only if its RPC address starts with `https`.
 
