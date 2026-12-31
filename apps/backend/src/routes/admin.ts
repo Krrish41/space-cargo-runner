@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { Request, Response, Router } from 'express';
 import { isAdminConfigured, issueToken, requireAdmin, verifyAdminPassword } from '../lib/adminAuth';
+import { describeWithdrawals } from '../lib/chain';
 import { getGameConfig, updateGameConfig } from '../lib/config';
 import { cleanUsername, isUuid, MAX_INT } from '../lib/players';
 import { prisma } from '../lib/prisma';
@@ -133,6 +134,11 @@ router.get('/analytics', async (_req: Request, res: Response): Promise<void> => 
     console.error('Admin analytics error:', error);
     res.status(500).json({ error: 'Failed to load analytics' });
   }
+});
+
+/** GET /api/admin/withdrawals -> { ok, message }. Not a part of the analytics, because the blockchain can take seconds to answer. */
+router.get('/withdrawals', async (_req: Request, res: Response): Promise<void> => {
+  res.json(await describeWithdrawals());
 });
 
 // =========================================================================

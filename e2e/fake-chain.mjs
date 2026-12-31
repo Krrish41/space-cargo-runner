@@ -1,6 +1,6 @@
 /**
  * A stand-in for the blockchain node, so the tests never touch the real network.
- * It answers the few calls the game makes: nonces(), balanceOf() and transaction receipts.
+ * It answers the few calls the game makes: nonces(), balanceOf(), hasRole() and transaction receipts.
  */
 import http from 'node:http';
 
@@ -17,6 +17,7 @@ const answers = {
   eth_call: ([{ data, input }]) => {
     const selector = (data ?? input).slice(0, 10);
     if (selector === '0x70a08231') return word(250n * 10n ** 18n); // balanceOf
+    if (selector === '0x91d14854') return word(1); // hasRole
     return word(nonces.get(wallet(data ?? input)) ?? 0); // nonces
   },
   eth_sendTransaction: ([{ from }]) => {

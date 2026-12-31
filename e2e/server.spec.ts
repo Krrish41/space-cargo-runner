@@ -206,6 +206,7 @@ test('admin panel: login, wrong password, search and settings', async ({ page })
   await page.getByRole('textbox', { name: 'Admin password' }).fill(E2E_ADMIN_PASSWORD);
   await page.getByRole('button', { name: 'Access dashboard' }).click();
   await expect(page.getByText('Total pilots')).toBeVisible();
+  await expect(page.getByText('Withdrawals are on.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Users' }).click();
   await page.getByRole('textbox', { name: 'Search pilots' }).fill('no-such-pilot-name');
@@ -220,8 +221,18 @@ test('admin panel: login, wrong password, search and settings', async ({ page })
   await page.getByRole('button', { name: 'Save config' }).click();
   await expect(page.getByText('Saved')).toBeVisible();
 
+  // The blockchain does not answer. The admin reads that, also on a phone, and still sees the numbers.
+  const message = `Withdrawals do not work right now: no answer from the contract 0x${'8b'.repeat(20)}.`;
+  await page.route(`${API}/api/admin/withdrawals`, (route) => route.fulfill({ json: { ok: false, message } }));
+  await page.getByRole('button', { name: 'Overview' }).click();
+  await expect(page.getByRole('alert')).toContainText(message);
+  await expect(page.getByText('Total pilots')).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect(await page.getByRole('alert').evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
   // An expired login goes back to the login form instead of showing errors.
   await page.evaluate(() => localStorage.setItem('scr_admin_token', 'expired'));
-  await page.getByRole('button', { name: 'Overview' }).click();
+  await page.getByRole('button', { name: 'Users' }).click();
   await expect(page.getByRole('textbox', { name: 'Admin password' })).toBeVisible();
 });

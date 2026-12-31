@@ -1,5 +1,5 @@
 import type { Prisma, RewardClaim } from '@prisma/client';
-import { readClaimNonce, tokenContract } from './chain';
+import { readClaimNonce, TOKEN_CONTRACT } from './chain';
 import { prisma } from './prisma';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -8,7 +8,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const sameWallet = (address: string) => ({ equals: address, mode: 'insensitive' }) as const;
 
 /** Signed for the contract in use. After a new one is deployed, older signatures work nowhere, and their claims are signed again. */
-export const signedForContract = () => ({ signature: { not: '' }, contract: tokenContract() });
+export const signedForContract = { signature: { not: '' }, contract: TOKEN_CONTRACT };
 
 /**
  * Brings the claims of this wallet in line with the contract. A nonce below the
@@ -21,16 +21,16 @@ export const signedForContract = () => ({ signature: { not: '' }, contract: toke
  */
 export async function settle(tx: Prisma.TransactionClient, userId: string, wallet: string, nonce: number): Promise<number> {
   await tx.rewardClaim.updateMany({
-    where: { walletAddress: sameWallet(wallet), nonce: { lt: nonce }, ...signedForContract(), status: 'approved', claimed: false },
+    where: { walletAddress: sameWallet(wallet), nonce: { lt: nonce }, ...signedForContract, status: 'approved', claimed: false },
     data: { claimed: true },
   });
   const refunded = await tx.rewardClaim.findMany({
-    where: { walletAddress: sameWallet(wallet), nonce: { lte: nonce }, ...signedForContract(), status: 'rejected', claimed: false },
+    where: { walletAddress: sameWallet(wallet), nonce: { lte: nonce }, ...signedForContract, status: 'rejected', claimed: false },
     orderBy: { createdAt: 'asc' },
   });
   for (const claim of refunded) {
     const sameNonce = await tx.rewardClaim.count({
-      where: { walletAddress: sameWallet(wallet), nonce: claim.nonce, status: 'approved', OR: [{ signature: '' }, signedForContract()] },
+      where: { walletAddress: sameWallet(wallet), nonce: claim.nonce, status: 'approved', OR: [{ signature: '' }, signedForContract] },
     });
     if (sameNonce > 0) {
       // Another claim took this nonce, and only one of the two can ever be used.
@@ -55,7 +55,7 @@ export async function openForOtherWallet(userId: string, wallet: string): Promis
   const where: Prisma.RewardClaimWhereInput = {
     userId,
     claimed: false,
-    OR: [signedForContract(), { status: { in: ['pending', 'approved'] } }],
+    OR: [signedForContract, { status: { in: ['pending', 'approved'] } }],
     NOT: { walletAddress: sameWallet(wallet) },
   };
   const claims = await prisma.rewardClaim.findMany({ where, select: { walletAddress: true }, distinct: ['walletAddress'] });
@@ -82,7 +82,7 @@ export async function nodeLagsBehind(tx: Prisma.TransactionClient, wallet: strin
   const newer = await tx.rewardClaim.count({
     where: {
       walletAddress: sameWallet(wallet),
-      ...signedForContract(),
+      ...signedForContract,
       AND: [
         { OR: [{ createdAt: { gte: yesterday } }, { signedAt: { gte: yesterday } }] },
         { OR: [{ claimed: true, nonce: { gte: nonce } }, { claimed: false, nonce: { gt: nonce } }] },

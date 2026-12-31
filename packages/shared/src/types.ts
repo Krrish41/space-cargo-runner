@@ -111,6 +111,12 @@ export interface AdminClaimRow {
   createdAt: string;
 }
 
+export interface AdminWithdrawals {
+  ok: boolean;
+  /** Whether withdrawals work, for which contract, and which address signs them. */
+  message: string;
+}
+
 export interface AdminAnalytics {
   totalUsers: number;
   totalSessions: number;

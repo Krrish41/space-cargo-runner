@@ -1,4 +1,4 @@
-/** The SCR token on SecureChain. TOKEN_CONTRACT_ADDRESS on the server must be the same (docs/deployment.md). */
+/** The SCR token on SecureChain. The server has the same address in apps/backend/src/lib/chain.ts. */
 export const CONTRACT_ADDRESS = '0x8b0d500b43cb8044ba1c89A52321A0bF4344857c' as const;
 
 // Minimal ABI for the SpaceCargoToken — only includes functions used by the frontend

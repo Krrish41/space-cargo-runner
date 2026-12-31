@@ -4,6 +4,7 @@ import type {
   AdminSessionRow,
   AdminClaimRow,
   AdminConfig,
+  AdminWithdrawals,
 } from 'shared';
 
 import { ANSWER_TIMEOUT_MS, BACKEND_URL } from '../lib/config';
@@ -48,6 +49,8 @@ export const adminApi = {
     }),
 
   analytics: () => request<AdminAnalytics>('/analytics'),
+
+  withdrawals: () => request<AdminWithdrawals>('/withdrawals'),
 
   users: (q = '', take = 50, skip = 0) =>
     request<{ total: number; users: AdminUserRow[] }>(

@@ -178,6 +178,24 @@ function AdminLogin({ onAuthed }: { onAuthed: () => void }) {
 
 // ============================================================ Overview
 function OverviewTab() {
+  return (
+    <div className="admin-section">
+      <WithdrawalStatus />
+      <Numbers />
+    </div>
+  );
+}
+
+/** Asks the blockchain, which can take seconds. So the numbers below do not wait for it. */
+function WithdrawalStatus() {
+  const { data, error, reload } = useAdminData(adminApi.withdrawals);
+
+  if (error) return <ErrorBox message={error} onRetry={reload} />;
+  if (!data) return <p className="admin-note">Checking whether withdrawals work…</p>;
+  return data.ok ? <p className="admin-note">{data.message}</p> : <ErrorBox message={data.message} />;
+}
+
+function Numbers() {
   const { data, error, reload } = useAdminData(adminApi.analytics);
 
   if (error) return <ErrorBox message={error} onRetry={reload} />;
@@ -197,7 +215,7 @@ function OverviewTab() {
   ];
 
   return (
-    <div className="admin-section">
+    <>
       <div className="admin-cards">
         {cards.map((c) => (
           <div key={c.label} className={`admin-card ${c.warn ? 'warn' : ''}`}>
@@ -211,7 +229,7 @@ function OverviewTab() {
         <BarChart title="New pilots (7 days)" data={data.signupsByDay} color="#00ffcc" />
         <BarChart title="Runs (7 days)" data={data.runsByDay} color="#ff00ff" />
       </div>
-    </div>
+    </>
   );
 }
 

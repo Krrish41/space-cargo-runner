@@ -8,7 +8,7 @@ const PORT = parseInt(process.env.PORT || '3001', 10);
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Server listening on port ${PORT}`);
-  describeWithdrawals().then(console.log, () => console.error('Withdrawals do not work: GAME_SERVER_PRIVATE_KEY is not a valid key.'));
+  void describeWithdrawals().then(({ message }) => console.log(message));
 });
 
 // Render sends SIGTERM on every deploy. Let running requests finish first.

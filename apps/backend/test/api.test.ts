@@ -13,6 +13,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import { ethers } from 'ethers';
 import { autopilot } from '../../../e2e/autopilot';
 import * as shared from '../../../packages/shared/src/scoring';
+import { CONTRACT_ADDRESS as contract } from '../../frontend/src/contracts/SpaceCargoToken';
 import type { RunTotals } from '../src/lib/runs';
 import type { Direction, RunSetup, Simulation } from '../src/lib/sim';
 
@@ -47,7 +48,6 @@ const rpc = http.createServer((req, res) => {
 });
 
 const signer = ethers.Wallet.createRandom();
-const contract = ethers.Wallet.createRandom().address;
 
 let base = '';
 let close: () => Promise<void>;
@@ -61,7 +61,6 @@ before(async () => {
   await new Promise<void>((done) => rpc.listen(0, '127.0.0.1', done));
   Object.assign(process.env, {
     RPC_URL: `http://127.0.0.1:${(rpc.address() as AddressInfo).port}`,
-    TOKEN_CONTRACT_ADDRESS: contract,
     GAME_SERVER_PRIVATE_KEY: signer.privateKey,
     CHAIN_ID: '34',
     ADMIN_PASSWORD: 'test-password',
@@ -91,7 +90,6 @@ beforeEach(async () => {
   chainNonce = 0;
   chainUp = true;
   contractThere = true;
-  process.env.TOKEN_CONTRACT_ADDRESS = contract;
   ip += 1; // each test gets its own rate-limit bucket
 });
 
@@ -655,15 +653,32 @@ test('without a contract at the address no credits are taken, and the player is 
   assert.equal(await prisma.rewardClaim.count(), 0);
 });
 
-test('the start of the server says whether withdrawals work, and never shows the key', async () => {
-  const { describeWithdrawals } = await import('../src/lib/chain');
-  assert.match(await describeWithdrawals(), /does not accept the signer/);
+test('the admin sees whether withdrawals work and who signs them, but never the key', async () => {
+  assert.equal((await get('/admin/withdrawals')).status, 401);
+  const admin = await adminHeaders();
+  const status = async () => (await get('/admin/withdrawals', admin)).body as { ok: boolean; message: string };
+  const refused = await status();
+  assert.equal(refused.ok, false);
+  assert.match(refused.message, /does not accept the signer/);
   chainNonce = 1; // the fake node answers every question with this number, so this is a yes
-  assert.equal(await describeWithdrawals(), `Withdrawals are on. The contract ${contract} accepts the signer ${signer.address}.`);
+  assert.deepEqual(await status(), { ok: true, message: `Withdrawals are on. The contract ${contract} accepts the signer ${signer.address}.` });
   contractThere = false;
-  const lost = await describeWithdrawals();
-  assert.match(lost, /do not work right now/);
-  assert.ok(lost.includes(signer.address) && !lost.includes(signer.privateKey.slice(2)));
+  const lost = await status();
+  assert.equal(lost.ok, false);
+  assert.match(lost.message, /do not work right now/);
+  assert.ok(lost.message.includes(signer.address));
+
+  try {
+    for (const [key, message] of [['', /not set/], ['not a key', /not a valid key/]] as const) {
+      process.env.GAME_SERVER_PRIVATE_KEY = key;
+      const off = await status();
+      assert.equal(off.ok, false);
+      assert.match(off.message, message);
+      assert.ok(!key || !off.message.includes(key));
+    }
+  } finally {
+    process.env.GAME_SERVER_PRIVATE_KEY = signer.privateKey;
+  }
 });
 
 test('after the contract was deployed again, every unfinished withdrawal is paid once more', async () => {
@@ -687,11 +702,10 @@ test('after the contract was deployed again, every unfinished withdrawal is paid
   // And the next change of contract: what was finished stays finished, what was not is signed for the new one.
   await setCoins(pilot, 500);
   const open = await post('/rewards/sign', { amount: 200 }, pilot.key);
-  const next = ethers.Wallet.createRandom().address;
-  process.env.TOKEN_CONTRACT_ADDRESS = next.toLowerCase();
+  await prisma.rewardClaim.updateMany({ data: { contract: ethers.Wallet.createRandom().address } });
   chainNonce = 0;
   const again = await post('/rewards/sign', { amount: 200 }, pilot.key);
-  assert.deepEqual([again.body.amount, again.body.nonce, again.body.contract, again.body.remainingCoins], [200, 0, next, 300]);
+  assert.deepEqual([again.body.amount, again.body.nonce, again.body.contract, again.body.remainingCoins], [200, 0, contract, 300]);
   assert.notEqual(again.body.signature, open.body.signature);
 });
 
@@ -769,7 +783,8 @@ test('bad input gets a clean error', async () => {
   assert.equal((await get('/nope')).status, 404);
 });
 
-test('the copies of the shared code agree', () => {
+test('the copies of the shared code agree', async () => {
+  const { TOKEN_CONTRACT } = await import('../src/lib/chain');
   const read = (path: string) => fs.readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   assert.equal(read('../src/lib/sim.ts'), read('../../../packages/shared/src/sim.ts'), 'copy packages/shared/src/sim.ts to apps/backend/src/lib/sim.ts');
   for (const run of [{ distance: 0, coins: 0, cargoCollected: 0, timeSurvived: 0 }, { distance: 4321, coins: 960, cargoCollected: 61, timeSurvived: 99 }]) {
@@ -782,4 +797,6 @@ test('the copies of the shared code agree', () => {
   }
   const now = Date.now();
   assert.equal(link.walletLinkMessage(contract, 'abc', now), shared.walletLinkMessage(contract, 'abc', now));
+  assert.equal(TOKEN_CONTRACT, contract, 'the game and the server have to use the same token contract');
+  assert.equal(contract, ethers.getAddress(contract), 'it is compared with stored addresses, so it needs their capital letters');
 });

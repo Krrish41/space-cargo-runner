@@ -172,7 +172,7 @@
 .admin-config-field.admin-toggle input { width: 20px; height: 20px; flex-shrink: 0; }
 .admin-config-actions { display: flex; align-items: center; gap: 14px; justify-content: flex-end; }
 .admin-saved { color: var(--a-primary); font-size: 0.85rem; }
-.admin-note { color: var(--a-muted); font-size: 0.76rem; }
+.admin-note { color: var(--a-muted); font-size: 0.76rem; overflow-wrap: anywhere; }
 
 /* ---- Modal ---- */
 .admin-modal-backdrop {
@@ -206,7 +206,7 @@
 .admin-back:hover { color: var(--a-primary); }
 
 /* ---- Feedback ---- */
-.admin-error { color: #ff6b8a; font-size: 0.82rem; }
+.admin-error { color: #ff6b8a; font-size: 0.82rem; overflow-wrap: anywhere; }
 .admin-error.block { padding: 12px 14px; border: 1px solid rgba(255, 51, 102, 0.4); border-radius: 8px; background: rgba(255, 51, 102, 0.06); }
 .admin-loading { display: flex; justify-content: center; padding: 60px; }
 .admin-spinner {

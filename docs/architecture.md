@@ -101,7 +101,7 @@ The game asks the wallet for as little as possible, and only after a tap. MetaMa
 - **Another account in the wallet** never takes over the pilot by itself. The game asks which one to keep.
 - **During a run** the game asks nothing.
 
-The rules of a run and the score and wallet-message formulas exist twice, in `packages/shared` and in the backend, because Render builds the backend folder on its own. An API test compares them.
+The rules of a run, the score and wallet-message formulas, and the address of the token contract exist twice, once for the game and once in the backend, because Render builds the backend folder on its own. An API test compares them.
 
 ### Withdrawals
 

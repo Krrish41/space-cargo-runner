@@ -6,6 +6,7 @@
 
 - The token contract is gone from the blockchain: SecureChain was reset to an older block in the summer. The game now says that withdrawals are not available and takes no credits. Before, it said only that something went wrong.
 - After the contract is deployed again, every approved withdrawal that was never used is signed again for the new one. The steps are in `docs/deployment.md`.
+- The overview of the admin panel says whether withdrawals work.
 
 ### Fixed
 
@@ -23,7 +24,8 @@
 
 ### For the update
 
-`RewardClaim` has a new column, `contract`. The Render build adds it.
+- `RewardClaim` has a new column, `contract`. The Render build adds it.
+- The address of the token contract is in the code. The variable `TOKEN_CONTRACT_ADDRESS` on the server does nothing any more.
 
 ## 29 December 2026, morning
 
