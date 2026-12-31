@@ -10,10 +10,11 @@ import { adminHeaders, agePilot, API, giveCredits, goOnline, openGame, serverPil
  * With `knowsNetwork: false` it behaves like MetaMask for a new player: the network has to be added,
  * and everything on it is refused with the code `refusal` until the site asks for the account again.
  * With `late` it appears after the page has started, like MetaMask on Android. With
- * `behindAnother` a second wallet is installed, so it can only be found by its announcement.
+ * `behindAnother` a second wallet is installed, so MetaMask can only be found by its announcement.
+ * The other one refuses everything, or with `silent` never answers.
  * `answerTime` is how many milliseconds it needs for each answer.
  */
-async function installWallet(page: Page, { knowsNetwork = true, refusal = 4100, late = false, behindAnother = false, answerTime = 60 } = {}) {
+async function installWallet(page: Page, { knowsNetwork = true, refusal = 4100, late = false, behindAnother = false as boolean | 'silent', answerTime = 60 } = {}) {
   const accounts = [privateKeyToAccount(generatePrivateKey()), privateKeyToAccount(generatePrivateKey())];
   let account = accounts[0];
   const requests: { method: string; params: unknown[] }[] = [];
@@ -64,12 +65,15 @@ async function installWallet(page: Page, { knowsNetwork = true, refusal = 4100, 
         return result;
       },
     };
+    const answer = () => (hidden === 'silent' ? new Promise(() => undefined) : Promise.reject(new Error('This is the other wallet')));
+    const other = { ...provider, isMetaMask: false, request: answer };
     const announce = () => {
-      const info = { uuid: '350670db-19fa-4704-a166-e52e178b59d2', name: 'MetaMask', rdns: 'io.metamask', icon: 'data:image/svg+xml,' };
-      window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: Object.freeze({ info, provider }) }));
+      for (const [name, rdns, wallet] of [['Other', 'com.example.other', other], ['MetaMask', 'io.metamask', provider]] as const) {
+        const info = { uuid: `350670db-19fa-4704-a166-${rdns}`, name, rdns, icon: 'data:image/svg+xml,' };
+        window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: Object.freeze({ info, provider: wallet }) }));
+      }
     };
     const appear = () => {
-      const other = { ...provider, isMetaMask: false, request: () => Promise.reject(new Error('This is the other wallet')) };
       Object.assign(window, { ethereum: hidden ? other : provider });
       window.dispatchEvent(new Event('ethereum#initialized'));
       if (!hidden) return;
@@ -413,6 +417,17 @@ test('a second wallet in the browser does not hide MetaMask', async ({ page }) =
   expect((await serverPilot(page)).walletAddress).toBe(wallet.address);
   await page.reload();
   await expect(page.getByText('LINKED PILOT')).toBeVisible();
+});
+
+test('a second wallet that never answers does not block MetaMask', async ({ page }) => {
+  await installWallet(page, { behindAnother: 'silent' });
+  await openGame(page);
+  await goOnline(page);
+  await connectWallet(page);
+  await expect(page.getByText('LINKED PILOT')).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Disconnect wallet' }).click();
+  await expect(page.getByRole('button', { name: 'Link wallet' })).toBeVisible();
 });
 
 /** Both say that they are a Mac, and both feel several fingers. Only a finger as the main pointer tells them apart. */
