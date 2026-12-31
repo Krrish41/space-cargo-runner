@@ -21,7 +21,7 @@ export default function PhaserGame() {
     const game = new Phaser.Game({
       type: Phaser.AUTO,
       parent: box,
-      backgroundColor: '#0a0a2a',
+      backgroundColor: '#050814',
       banner: false,
       // One texture per batch is one graphics program. Phaser would build another one, in the
       // middle of a run, for every number of textures it meets.

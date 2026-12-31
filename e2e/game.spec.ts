@@ -240,7 +240,8 @@ test('a resize during a run shows the whole field, and the next run fits the win
       const at = (x: number, y: number) => [Math.round((x - midPoint.x) * zoom + innerWidth / 2), Math.round((y - midPoint.y) * zoom + innerHeight / 2)];
       return { size: [width, height], corners: [at(0, 0), at(width, height)], ship: at(scene.ship.x, scene.ship.y) };
     });
-  expect(await look()).toEqual({ size: [1280, 800], corners: [[0, 0], [1280, 800]], ship: [640, 700] });
+  // It arrives from below.
+  await expect.poll(look).toEqual({ size: [1280, 800], corners: [[0, 0], [1280, 800]], ship: [640, 700] });
 
   await page.setViewportSize({ width: 800, height: 450 });
   await expect.poll(look).toEqual({ size: [1280, 800], corners: [[40, 0], [760, 450]], ship: [400, 394] });

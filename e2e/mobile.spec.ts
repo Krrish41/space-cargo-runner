@@ -167,6 +167,10 @@ function strictSound() {
     currentTime: 0,
     createOscillator: node,
     createGain: node,
+    sampleRate: 8000,
+    createBuffer: () => ({ getChannelData: () => new Float32Array(8000) }),
+    createBufferSource: node,
+    createBiquadFilter: node,
     close: () => Promise.resolve(),
     resume: () => {
       if (window.event?.type !== 'touchend') return Promise.reject(new Error('Not inside a tap'));

@@ -7,9 +7,21 @@ import { useStore } from '../../store/useStore';
 import type { GameState } from '../../store/useStore';
 import { POWER_UPS } from '../powerUps';
 import { GameSound } from '../sound';
-import { ATLAS, SHAPE_SCALE } from './Preloader';
+import { ATLAS, SHAPE_SCALE, SKY } from './Preloader';
 
 type Keys = Record<'left' | 'right' | 'a' | 'd', Phaser.Input.Keyboard.Key>;
+
+/** A picture that grows, drifts and fades away. */
+interface Effect {
+  color: number;
+  scale: [from: number, to: number];
+  ms: number;
+  alpha?: number;
+  drift?: [x: number, y: number];
+  spin?: number;
+  /** Not added as light, but laid over the rest. */
+  solid?: boolean;
+}
 
 interface BackgroundDot {
   sprite: Phaser.GameObjects.Image;
@@ -28,6 +40,23 @@ const PICTURES: Record<EntityKind, string> = {
   'Double Score': POWER_UPS['Double Score'].texture,
   'Slow Motion': POWER_UPS['Slow Motion'].texture,
 };
+
+/** The light around what is worth collecting. Whatever has none is dangerous. */
+const HALOS: Partial<Record<EntityKind, number>> = {
+  Cargo: 0xffd166,
+  'Data cache': 0x5de8ff,
+  Fuel: 0x00aaff,
+  Shield: POWER_UPS.Shield.color,
+  Magnet: POWER_UPS.Magnet.color,
+  'Double Score': POWER_UPS['Double Score'].color,
+  'Slow Motion': POWER_UPS['Slow Motion'].color,
+};
+
+/** The ship comes up from below in this time. Nothing can reach it that early. */
+const ARRIVAL_MS = 1000;
+/** Where the two engines are, seen from the middle of the ship that flies up. */
+const ENGINE = { side: SHIP_SIZE * 0.1, back: SHIP_SIZE * 0.33 };
+const CALM = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 /** One star for this many square pixels of sky. */
 const SKY_PER_STAR = 4500;
@@ -65,13 +94,19 @@ export class MainScene extends Phaser.Scene {
 
   private keys?: Keys;
   private background: BackgroundDot[] = [];
+  private sky?: Phaser.GameObjects.Image;
   private stars = 0;
   /** One sprite per thing on the field. They are used again instead of being created for each thing. */
   private items: Phaser.GameObjects.Image[] = [];
+  private halos: Phaser.GameObjects.Image[] = [];
+  private flames: Phaser.GameObjects.Image[] = [];
+  private shipLight!: Phaser.GameObjects.Image;
+  private effects: Phaser.GameObjects.Image[] = [];
   private labels = new Map<string, Phaser.GameObjects.Text[]>();
   private sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
   private gameSound = new GameSound();
   private flash = { color: 0, until: 0 };
+  private readyAt = 0;
 
   constructor() {
     super('MainScene');
@@ -79,8 +114,11 @@ export class MainScene extends Phaser.Scene {
 
   create() {
     this.fitField();
+    if (this.textures.exists(SKY)) this.sky = this.add.image(0, 0, SKY).setDepth(-3);
     this.edges = [0, 1].map(() => this.add.image(0, 0, ATLAS, 'dust-streak').setAlpha(0.35).setVisible(false));
     this.createBackground();
+    this.shipLight = this.addLight('glow').setDisplaySize(SHIP_SIZE * 2.4, SHIP_SIZE * 2.4).setAlpha(0.22);
+    this.flames = [0, 1].map(() => this.addLight('flame').setOrigin(0.5, 0.1));
     this.ship = this.add.image(0, 0, ATLAS, 'ship');
     this.sparks = this.add.particles(0, 0, ATLAS, {
       frame: 'spark',
@@ -96,7 +134,8 @@ export class MainScene extends Phaser.Scene {
     this.setUpInput();
     // A flash needs a graphics program of its own. Building it now, with a fade from the colour of
     // the sky, keeps the first hit in a run from stopping the game for a moment.
-    this.cameras.main.flash(300, 10, 10, 42);
+    this.cameras.main.flash(300, 5, 8, 20);
+    this.readyAt = this.time.now + 600;
 
     this.scale.on(Phaser.Scale.Events.RESIZE, this.onResize, this);
     this.game.events.on(Phaser.Core.Events.HIDDEN, this.onHidden, this);
@@ -105,6 +144,22 @@ export class MainScene extends Phaser.Scene {
       this.game.events.off(Phaser.Core.Events.HIDDEN, this.onHidden, this);
       this.gameSound.destroy();
     });
+  }
+
+  /** Light lies below the things it belongs to, and all of it is drawn in one go. */
+  private addLight(frame: string) {
+    return this.add.image(0, 0, ATLAS, frame).setBlendMode(Phaser.BlendModes.ADD).setDepth(-0.5).setVisible(false);
+  }
+
+  /** The sky goes by slowly, from the planet of the start upwards into the dark. */
+  private moveSky(distance: number) {
+    if (!this.sky) return;
+    const { left, top, width, height } = this.view;
+    this.sky.setScale(Math.max((width * 1.08) / this.sky.width, (height * 1.3) / this.sky.height));
+    // It reaches a little beyond every edge, or a hit would shake the end of it into view.
+    const beyond = height * 0.05;
+    const hidden = this.sky.displayHeight - height - 2 * beyond;
+    this.sky.setPosition(left + width / 2, top + height + beyond - this.sky.displayHeight / 2 + hidden * (1 - Math.exp(-distance / 2500)));
   }
 
   /** Fills the sky, again if the window has changed so much that it would look empty or crowded. */
@@ -122,7 +177,7 @@ export class MainScene extends Phaser.Scene {
     };
     for (const { sprite } of this.background) sprite.destroy();
     this.background = [];
-    add('star', stars, [0.45, 1.7], [0.25, 1], [0.35, 1.4]);
+    add('star', stars, [0.25, 1], [0.25, 1], [0.35, 1.4]);
     add('dust-streak', Math.round(stars / 7), [0.5, 1.4], [0.08, 0.28], [1.2, 2.4]);
   }
 
@@ -194,6 +249,7 @@ export class MainScene extends Phaser.Scene {
       this.resetShip();
     }
     this.createBackground();
+    this.moveSky(this.sim?.totals().distance ?? 0);
     const { left, top, width, height } = this.view;
     for (const { sprite } of this.background) {
       if (sprite.x < left || sprite.x > left + width || sprite.y > top + height) {
@@ -223,11 +279,14 @@ export class MainScene extends Phaser.Scene {
     this.hudAt = 0;
     this.isPlaying = true;
     this.isPaused = false;
+    this.gameSound.rush(180, 2400, 1.1, 0.1);
   }
 
   update(time: number, delta: number) {
     const { gameState, musicEnabled } = useStore.getState();
 
+    // The hangar covers the menu, so nothing is drawn below it. At the very beginning it is, once, to be ready.
+    this.scene.setVisible(['PLAYING', 'PAUSED', 'GAME_OVER'].includes(gameState) || time < this.readyAt);
     if (gameState === 'PLAYING' && !this.isPlaying) this.startGame();
     if (!this.isPlaying || !this.sim) {
       if (gameState === 'GAME_OVER') return;
@@ -254,7 +313,7 @@ export class MainScene extends Phaser.Scene {
       this.lag -= TICK_MS;
       this.advance(direction);
     }
-    this.scrollBackground(time, delta, this.sim.worldSpeed);
+    this.scrollBackground(time, delta, this.sim.worldSpeed * (1 + 7 * this.arrival(this.sim) ** 2));
     this.draw(this.sim, this.lag / TICK_MS);
     this.showStatus(this.sim, time);
     if (this.sim.over) this.gameOver(this.sim);
@@ -297,18 +356,53 @@ export class MainScene extends Phaser.Scene {
     }
   }
 
+  /** 1 at the start of a run, 0 once the ship is in its place. */
+  private arrival(sim: Simulation): number {
+    return CALM.matches ? 0 : Math.max(0, 1 - sim.elapsedMs / ARRIVAL_MS);
+  }
+
   /** Draws the field between the last two ticks, so it moves smoothly on every kind of screen. */
   private draw(sim: Simulation, share: number) {
-    this.ship.setPosition(lerp(sim.lastShipX, sim.shipX, share), sim.shipY).setAngle(-90 + sim.direction * 6);
+    // The ship shoots a little past its place and falls back into it.
+    const arrival = this.arrival(sim);
+    const below = 260 * (2.7 * arrival ** 3 - 1.7 * arrival ** 2);
+    this.ship.setPosition(lerp(sim.lastShipX, sim.shipX, share), sim.shipY + below).setAngle(-90 + sim.direction * 6);
     this.paintShip(sim);
+    this.drawEngines(sim, arrival);
+    this.moveSky(sim.totals().distance);
 
     const { entities } = sim;
-    while (this.items.length < entities.length) this.items.push(this.add.image(0, 0, ATLAS, 'cargo').setVisible(false));
+    while (this.items.length < entities.length) {
+      this.halos.push(this.addLight('glow'));
+      this.items.push(this.add.image(0, 0, ATLAS, 'cargo').setVisible(false));
+    }
     this.items.forEach((item, index) => {
       const entity = entities[index] as Entity | undefined;
-      if (!entity) item.setVisible(false);
-      else this.drawItem(item, entity, sim.elapsedMs, share);
+      const halo = this.halos[index];
+      const color = entity && HALOS[entity.kind];
+      halo.setVisible(color !== undefined);
+      if (!entity) {
+        item.setVisible(false);
+        return;
+      }
+      this.drawItem(item, entity, sim.elapsedMs, share);
+      if (color === undefined) return;
+      const size = entity.size * 2.1;
+      halo.setPosition(item.x, item.y).setDisplaySize(size, size).setTint(color).setAlpha(0.4 + 0.12 * Math.sin(sim.elapsedMs / 220 + entity.bornAt));
     });
+  }
+
+  private drawEngines(sim: Simulation, arrival: number) {
+    const color = this.skinColor();
+    const lean = (sim.direction * 6 * Math.PI) / 180;
+    this.flames.forEach((flame, index) => {
+      const side = index ? ENGINE.side : -ENGINE.side;
+      const flicker = 0.85 + 0.15 * Math.sin(sim.elapsedMs / 23 + index * 2);
+      flame.setVisible(true).setTint(color).setAngle(sim.direction * 6).setAlpha(this.ship.alpha);
+      flame.setPosition(this.ship.x + side * Math.cos(lean) - ENGINE.back * Math.sin(lean), this.ship.y + side * Math.sin(lean) + ENGINE.back * Math.cos(lean));
+      flame.setScale(SHAPE_SCALE * (1.15 + arrival), SHAPE_SCALE * flicker * (0.9 + 3 * arrival));
+    });
+    this.shipLight.setVisible(true).setTint(color).setPosition(this.ship.x, this.ship.y + 10);
   }
 
   private drawItem(item: Phaser.GameObjects.Image, entity: Entity, now: number, share: number) {
@@ -334,10 +428,13 @@ export class MainScene extends Phaser.Scene {
   }
 
   private paintSkin() {
+    if (useStore.getState().selectedSkinId === 'standard') this.ship.clearTint();
+    else this.ship.setTint(this.skinColor());
+  }
+
+  private skinColor(): number {
     const { shipSkins, selectedSkinId } = useStore.getState();
-    const skin = shipSkins.find((item) => item.id === selectedSkinId);
-    if (!skin || skin.id === 'standard') this.ship.clearTint();
-    else this.ship.setTint(Phaser.Display.Color.HexStringToColor(skin.color).color);
+    return parseInt((shipSkins.find(({ id }) => id === selectedSkinId)?.color ?? '#00ffcc').slice(1), 16);
   }
 
   private showStatus(sim: Simulation, time: number) {
@@ -393,11 +490,11 @@ export class MainScene extends Phaser.Scene {
         break;
       case 'hit':
         if (sim.over) break; // gameOver() plays the explosion
-        this.cameras.main.shake(180, event.kind === 'Mine' ? 0.03 : 0.02);
-        this.cameras.main.flash(120, 255, 30, 80);
-        this.showBurst(x, y, 0xff3366, 18);
+        this.shakeWorld(180, event.kind === 'Mine' ? 0.03 : 0.02, 120);
+        this.explode(x, y - 30, event.kind === 'Mine' ? 0xff3b30 : 0xff7a2f, 0.55);
         this.showFloatingText(event.kind.toUpperCase(), x, y - 40, 0xff3366);
         this.gameSound.tone(80, 0.16, 'sawtooth', 0.07);
+        this.gameSound.rush(1400, 90, 0.4, 0.14);
     }
   }
 
@@ -417,10 +514,11 @@ export class MainScene extends Phaser.Scene {
       },
     });
 
-    this.cameras.main.shake(300, 0.04);
-    this.cameras.main.flash(200, 255, 30, 80);
-    this.showBurst(sim.shipX, sim.shipY, 0xff3366, 40);
+    this.shakeWorld(300, 0.04, 200);
+    this.hideLights();
+    this.explode(sim.shipX, sim.shipY, 0xff7a2f, 1.7);
     this.gameSound.tone(60, 0.4, 'sawtooth', 0.15);
+    this.gameSound.rush(2200, 50, 1.2, 0.26);
     this.ship.setTint(0xff0000).setAlpha(1);
     this.tweens.add({ targets: this.ship, alpha: 0, scale: this.ship.scale * 1.25, duration: 260, ease: 'Quad.easeOut' });
   }
@@ -439,6 +537,9 @@ export class MainScene extends Phaser.Scene {
     this.tweens.resumeAll();
     this.sparks.resume();
     for (const item of this.items) item.setVisible(false);
+    this.hideLights();
+    this.tweens.killTweensOf(this.effects);
+    for (const effect of this.effects) effect.setVisible(false);
     this.onResize();
   }
 
@@ -461,6 +562,53 @@ export class MainScene extends Phaser.Scene {
     this.ship.setPosition(this.field.width / 2, this.field.height - SHIP_MARGIN);
     this.ship.setAngle(-90).setAlpha(1).setDisplaySize(SHIP_SIZE, SHIP_SIZE);
     this.paintSkin();
+  }
+
+  private hideLights() {
+    for (const light of [...this.flames, ...this.halos, this.shipLight]) light.setVisible(false);
+  }
+
+  private shakeWorld(shakeMs: number, strength: number, flashMs: number) {
+    if (CALM.matches) return;
+    this.cameras.main.shake(shakeMs, strength);
+    // A red veil. More would hide what has just happened.
+    this.cameras.main.flashEffect.alpha = 0.3;
+    this.cameras.main.flash(flashMs, 255, 30, 80);
+  }
+
+  /** A white core, a ball of fire, a ring that runs outwards, and smoke and pieces that stay a little longer. */
+  private explode(x: number, y: number, color: number, size: number) {
+    for (let i = 0; i < 5; i += 1) {
+      const [dx, dy] = [(Math.random() - 0.5) * 90 * size, (Math.random() - 0.5) * 90 * size];
+      this.showEffect('glow', x + dx / 2, y + dy / 2, { color: 0x39404d, scale: [0.5 * size, 1.5 * size], ms: 900 + Math.random() * 500, alpha: 0.55, drift: [dx, dy + 50], solid: true });
+    }
+    this.showEffect('glow', x, y, { color, scale: [0.5 * size, 2.6 * size], ms: 520 });
+    this.showEffect('glow', x, y, { color: 0xffffff, scale: [0.3 * size, 1.5 * size], ms: 240 });
+    this.showEffect('ring', x, y, { color, scale: [0.1 * size, 1.9 * size], ms: 560, alpha: 0.9 });
+    const pieces = Math.round(8 + 6 * size);
+    for (let i = 0; i < pieces; i += 1) {
+      const angle = ((i + Math.random()) / pieces) * Math.PI * 2;
+      const far = (90 + Math.random() * 190) * size;
+      this.showEffect('shard', x, y, {
+        color: i % 3 ? 0x9aa7b8 : color, scale: [(0.25 + Math.random() * 0.4) * size, 0.05], ms: 600 + Math.random() * 600,
+        drift: [Math.cos(angle) * far, Math.sin(angle) * far], spin: (Math.random() - 0.5) * 900, solid: true,
+      });
+    }
+    this.showBurst(x, y, color, Math.round(30 * size));
+  }
+
+  private showEffect(frame: string, x: number, y: number, { color, scale: [from, to], ms, alpha = 1, drift = [0, 0], spin = 0, solid = false }: Effect) {
+    let effect = this.effects.find((item) => !item.visible);
+    if (!effect) {
+      effect = this.add.image(0, 0, ATLAS, frame).setDepth(10);
+      this.effects.push(effect);
+    }
+    const shown = effect.setFrame(frame).setBlendMode(solid ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD);
+    shown.setPosition(x, y).setScale(from).setAngle(0).setAlpha(alpha).setTint(color).setVisible(true);
+    this.tweens.add({
+      targets: shown, x: x + drift[0], y: y + drift[1], scale: to, alpha: 0, angle: spin,
+      duration: ms, ease: 'Cubic.easeOut', onComplete: () => shown.setVisible(false),
+    });
   }
 
   private showBurst(x: number, y: number, color: number, count: number) {

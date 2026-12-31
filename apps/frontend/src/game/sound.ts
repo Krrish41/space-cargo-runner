@@ -8,6 +8,7 @@ const TAPS = ['pointerup', 'touchend', 'click', 'keydown'];
 /** Short synth tones and the engine hum. Everything is generated, so there are no sound files to load. */
 export class GameSound {
   private context?: AudioContext;
+  private noise?: AudioBuffer;
   private hum?: { oscillator: OscillatorNode; vibrato: OscillatorNode; gain: GainNode };
 
   /**
@@ -37,6 +38,32 @@ export class GameSound {
     oscillator.connect(gain).connect(context.destination);
     oscillator.start();
     oscillator.stop(context.currentTime + duration);
+  }
+
+  /** A rush of air that gets darker or brighter: the engines at the start, and an explosion. */
+  rush(from: number, to: number, duration: number, volume: number): void {
+    if (!useStore.getState().soundEnabled) return;
+    const context = this.resume();
+    if (!context) return;
+
+    if (!this.noise) {
+      this.noise = context.createBuffer(1, context.sampleRate, context.sampleRate);
+      const samples = this.noise.getChannelData(0);
+      for (let i = 0; i < samples.length; i += 1) samples[i] = Math.random() * 2 - 1;
+    }
+    const air = context.createBufferSource();
+    air.buffer = this.noise;
+    air.loop = true;
+    const filter = context.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(from, context.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(to, context.currentTime + duration);
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(volume, context.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + duration);
+    air.connect(filter).connect(gain).connect(context.destination);
+    air.start();
+    air.stop(context.currentTime + duration);
   }
 
   startMusic(): void {

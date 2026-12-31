@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { loadPictures, SPRITES } from '../sprites';
+import { loadPictures, loadSky, SPRITES } from '../sprites';
 
 /** The one texture with every picture of the game on it. */
 export const ATLAS = 'atlas';
+export const SKY = 'sky';
 /** The simple shapes are on it four times as large as they are used, so they stay sharp on phones. */
 export const SHAPE_SCALE = 1 / 4;
 
@@ -29,8 +30,9 @@ export class Preloader extends Phaser.Scene {
     // The first floating text needs this font, and a canvas does not wait for one.
     void document.fonts?.load('bold 16px Orbitron');
 
-    void loadPictures().then((pictures) => {
+    void Promise.all([loadPictures(), loadSky()]).then(([pictures, sky]) => {
       if (closed) return;
+      if (sky) this.textures.addImage(SKY, sky);
       const { canvas, frames } = drawAtlas(pictures);
       const atlas = this.textures.addCanvas(ATLAS, canvas)!;
       for (const [name, x, y, width, height] of frames) atlas.add(name, 0, x, y, width, height);
@@ -71,5 +73,43 @@ function drawAtlas(pictures: (HTMLImageElement | null)[]): { canvas: HTMLCanvasE
   pen.fillStyle = 'rgba(93, 232, 255, 0.7)';
   pen.fillRect(112, top, 8, 72);
   frames.push(['dust-streak', 112, top, 8, 72]);
+
+  const light = (name: string, x: number, width: number, height: number, stops: [at: number, alpha: number][]) => {
+    const radius = width / 2;
+    const fade = pen.createRadialGradient(radius, radius, 0, radius, radius, radius);
+    for (const [at, alpha] of stops) fade.addColorStop(at, `rgba(255, 255, 255, ${alpha})`);
+    pen.save();
+    pen.translate(x, top);
+    // A circle of light, drawn out into a tail if it is higher than wide.
+    pen.beginPath();
+    pen.rect(0, 0, width, radius);
+    pen.clip();
+    pen.fillStyle = fade;
+    pen.fillRect(0, 0, width, radius);
+    pen.restore();
+    pen.save();
+    pen.translate(x, top + radius);
+    pen.scale(1, (height - radius) / radius);
+    pen.translate(0, -radius);
+    pen.beginPath();
+    pen.rect(0, radius, width, radius);
+    pen.clip();
+    pen.fillStyle = fade;
+    pen.fillRect(0, radius, width, radius);
+    pen.restore();
+    frames.push([name, x, top, width, height]);
+  };
+  light('glow', 144, 192, 192, [[0, 1], [0.25, 0.5], [0.6, 0.12], [1, 0]]);
+  light('ring', 352, 224, 224, [[0, 0], [0.72, 0], [0.9, 0.9], [0.94, 1], [1, 0]]);
+  light('flame', 592, 56, 224, [[0, 1], [0.35, 0.85], [1, 0]]);
+
+  pen.fillStyle = '#ffffff';
+  pen.beginPath();
+  pen.moveTo(664, top + 6);
+  pen.lineTo(704, top);
+  pen.lineTo(696, top + 30);
+  pen.lineTo(676, top + 44);
+  pen.fill();
+  frames.push(['shard', 664, top, 40, 44]);
   return { canvas, frames };
 }

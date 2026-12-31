@@ -8,6 +8,15 @@ export const SPRITES = [
   'power-shield', 'power-magnet', 'power-double', 'power-slow',
 ];
 
+async function load(name: string): Promise<HTMLImageElement | null> {
+  const image = new Image();
+  image.src = spriteUrl(name);
+  return image.decode().then(() => image, () => null);
+}
+
+/** The sky is too large for the texture with the small pictures, and a run also works without it. */
+export const loadSky = () => load('deep-space');
+
 let pictures: Promise<(HTMLImageElement | null)[]> | undefined;
 
 /**
@@ -15,10 +24,6 @@ let pictures: Promise<(HTMLImageElement | null)[]> | undefined;
  * is still loading. A picture that cannot be loaded is null.
  */
 export function loadPictures(): Promise<(HTMLImageElement | null)[]> {
-  pictures ??= Promise.all(SPRITES.map(async (name) => {
-    const image = new Image();
-    image.src = spriteUrl(name);
-    return image.decode().then(() => image, () => null);
-  }));
+  pictures ??= Promise.all(SPRITES.map(load));
   return pictures;
 }
