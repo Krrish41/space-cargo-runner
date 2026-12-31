@@ -13,7 +13,7 @@
 
 On Windows, `typecheck` fails with `EPERM` while a backend from this folder is running, because it holds a file that Prisma wants to replace.
 
-GitHub Actions runs all of them on each pull request and before each deploy (`.github/workflows/ci.yml`). A failing test stops the deploy.
+GitHub Actions runs all of them on each pull request and before each deploy (`.github/workflows/ci.yml`), the browser tests in Chrome and in WebKit. A failing test stops the deploy.
 
 ## Ports and containers
 
@@ -35,13 +35,26 @@ The API tests empty every table first. They never read `DATABASE_URL` from your 
 
 The tests in `e2e/` use a separate build (`dist-e2e`, made with `VITE_E2E=1`). Only that build has `window.__scr`, which gives a test the running game and the store. The published site does not have it.
 
-- `game.spec.ts`: steering, HUD, drawing, pause, resizing, crash and restart, and that a run needs no new graphics programs.
+- `game.spec.ts`: steering, HUD, drawing, pause, resizing, crash and restart, that a run needs no new graphics programs, and that a locked ship does not look like a button.
 - `server.spec.ts`: real runs, flown by `autopilot.ts`, are accepted and credited once, also after a lost answer or a sleeping server; tickets, upgrades, leaderboard, live feed, admin panel, damaged data in the browser.
-- `wallet.spec.ts`: linking and withdrawing with a fake wallet that signs with a real key. It copies what real ones do: MetaMask that does not know the network, the MetaMask app on Android that appears late, another account, a second wallet in the same browser. Also a token contract that is missing or was replaced. No request reaches the real chain.
+- `wallet.spec.ts`: linking and withdrawing with a fake wallet that signs with a real key. It copies what real ones do: MetaMask that does not know the network, the MetaMask app on Android that appears late, another account, a second wallet in the same browser, an iPad that says it is a Mac, a MacBook with a touch screen. Also a token contract that is missing or was replaced. No request reaches the real chain.
 - `offline.spec.ts`: a second visit without a connection.
-- `mobile.spec.ts`: touch, and that every button can be reached and no text runs off the screen. It does this on small phones, phones with a notch, both also held sideways, and on a tablet.
+- `mobile.spec.ts`: touch, sound, and that every button can be reached and no text runs off the screen. It does this on small phones, phones with a notch, both also held sideways, and on a tablet. The test writes the notch and the toolbar of the browser into the styles, because a computer has neither.
 
-After a failure, `npx playwright show-trace test-results/<test>/trace.zip` replays what happened. On GitHub, the page of the run names the failed test, and the file `playwright-report` there has the recording of its second try.
+### iPhones
+
+Browsers on an iPhone use WebKit, the engine of Safari. The browser tests run in it like this:
+
+```bash
+npx playwright install webkit
+E2E_BROWSER=webkit npm run test:e2e
+```
+
+The first line is needed only once. In PowerShell, the second one is `$env:E2E_BROWSER = 'webkit'; npm run test:e2e`. Touch steering is left out, because WebKit does not let a test hold a finger down. A computer also cannot show what belongs to the phone itself: its sound, its keyboard, and the MetaMask app.
+
+### After a failure
+
+`npx playwright show-trace test-results/<test>/trace.zip` replays what happened. On GitHub, the page of the run names the failed test, and the file `playwright-report-chrome` or `playwright-report-webkit` there has the recording of its second try.
 
 ## Check by hand
 
@@ -55,6 +68,8 @@ Last done, with a new wallet each time:
 | 29 December 2026 | 8.23.0 for Android, in an emulator | Link with one tap, reload, find the pilot of this wallet again, add the network, open the payment window, cancel |
 | 31 December 2026 | 13.61.1 for Chrome, on the page that deploys the contract | On a local chain: add the network, cancel, deploy, deploy again while the wallet is on another network. On SecureChain, with an empty wallet: open the payment window, cancel |
 
-The phone app needs no phone: the Android emulator, the APK from MetaMask's GitHub releases, and `adb reverse tcp:5192 tcp:5192` (the same for 3191) are enough. The game page can be inspected with `chrome://inspect`. The app adds a network only if its RPC address starts with `https`.
+Not done yet: the MetaMask app on an iPhone.
+
+The Android app needs no phone: the Android emulator, the APK from MetaMask's GitHub releases, and `adb reverse tcp:5192 tcp:5192` (the same for 3191) are enough. The game page can be inspected with `chrome://inspect`. The app adds a network only if its RPC address starts with `https`.
 
 Then link once on the live site too. MetaMask looks the address up in a list of its own and can warn players about it, whatever the code does. `https://dapp-scanning.api.cx.metamask.io/v2/scan?url=krrish41.github.io` shows the current verdict: `NONE` is good, `BLOCK` means that players see a warning. Only the owner of the site can report a wrong verdict.

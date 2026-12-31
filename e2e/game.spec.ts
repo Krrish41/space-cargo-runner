@@ -172,8 +172,7 @@ test('the ship is back to normal after a crash, in the menu and in the next run'
   await startQuietRun(page);
   await put(page, 'Asteroid', -300, -300);
   await crash(page);
-  await page.waitForTimeout(400);
-  expect(await ship()).toMatchObject({ alpha: 0, rocks: 1 });
+  await expect.poll(ship).toMatchObject({ alpha: 0, rocks: 1 });
 
   await page.getByRole('button', { name: 'Return to menu' }).click();
   await expect.poll(ship).toEqual(fresh);

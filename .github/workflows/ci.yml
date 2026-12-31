@@ -11,6 +11,11 @@ permissions:
 
 jobs:
   test:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Chrome is already on the runner. WebKit is the engine of Safari and of the browsers on an iPhone.
+        browser: [chrome, webkit]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -35,12 +40,15 @@ jobs:
       - run: npm run test:unit
       - run: npm run test:db
       - run: npm run test:api
-      # Uses the Chrome that is already on the runner.
+      - run: npx playwright install --with-deps webkit
+        if: matrix.browser == 'webkit'
       - run: npm run test:e2e
+        env:
+          E2E_BROWSER: ${{ matrix.browser }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.browser }}
           path: |
             playwright-report
             test-results

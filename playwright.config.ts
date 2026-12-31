@@ -4,7 +4,12 @@ import {
 } from './scripts/test-env.mjs';
 
 // Uses the browser that is already installed: Edge on Windows, Chrome elsewhere.
-const channel = process.env.E2E_BROWSER ?? (process.platform === 'win32' ? 'msedge' : 'chrome');
+// E2E_BROWSER=webkit takes the engine of Safari and of the browsers on an iPhone.
+const browser = process.env.E2E_BROWSER ?? (process.platform === 'win32' ? 'msedge' : 'chrome');
+const webkit = browser === 'webkit';
+const engine = webkit
+  ? { browserName: 'webkit' as const }
+  : { channel: browser, launchOptions: { args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] } };
 
 export default defineConfig({
   testDir: 'e2e',
@@ -20,14 +25,13 @@ export default defineConfig({
   use: {
     baseURL: E2E_SITE_URL,
     serviceWorkers: 'block',
-    channel,
+    ...engine,
     // Recording every test slows a small machine down, and a failed test runs twice there anyway.
     trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
-    launchOptions: { args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] },
   },
   projects: [
     { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: 'mobile.spec.ts' },
-    { name: 'phone', use: { ...devices['Pixel 7'], channel }, testMatch: 'mobile.spec.ts' },
+    { name: 'phone', use: devices[webkit ? 'iPhone 15' : 'Pixel 7'], testMatch: 'mobile.spec.ts' },
   ],
   webServer: [
     {

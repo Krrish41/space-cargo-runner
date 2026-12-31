@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import type { MainScene } from '../apps/frontend/src/game/scenes/MainScene';
 import { crash, openGame, playFor, startQuietRun, test } from './helpers';
 
@@ -21,6 +22,29 @@ test('the menu fits a phone and nothing is cut off sideways', async ({ page }) =
 });
 
 const NO_NOTCH = { left: 0, right: 0, top: 0, bottom: 0 };
+
+const TOOLBAR = 75;
+
+/**
+ * Writes into the styles what a browser on a computer does not have: the sizes of a notch, and a `vh`
+ * that also counts what lies under the toolbar. Returns how often a notch was found.
+ */
+async function likeOnAPhone(page: Page, notch: typeof NO_NOTCH) {
+  let places = 0;
+  const taller = 1 + TOOLBAR / page.viewportSize()!.height;
+  await page.route('**/*.css', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text())
+      .replace(/([\d.]+)vh/g, (_, size: string) => `${Number(size) * taller}vh`)
+      .replace(/env\(safe-area-inset-(\w+)[^)]*\)/g, (_, side: keyof typeof notch) => {
+        places += 1;
+        return `${notch[side]}px`;
+      });
+    await route.fulfill({ response, body });
+  });
+  return () => places;
+}
+
 for (const [name, width, height, notch] of [
   ['a small phone', 360, 640, NO_NOTCH],
   ['a phone with a notch', 390, 844, { left: 0, right: 0, top: 47, bottom: 34 }],
@@ -32,8 +56,9 @@ for (const [name, width, height, notch] of [
   test.use({ viewport: { width, height }, deviceScaleFactor: 1 });
 
   test('every button can be reached', async ({ page }) => {
-    await (await page.context().newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: notch });
+    const places = await likeOnAPhone(page, notch);
     await openGame(page);
+    expect(places()).toBeGreaterThan(0);
     /** On the screen as a whole, clear of the notch, without scrolling, and with nothing on top. */
     const reach = async (button: string) => {
       const found = page.getByRole('button', { name: button }).last();
@@ -84,7 +109,8 @@ for (const [name, width, height, notch] of [
   });
 });
 
-test('touch steers the ship, and the pause button works', async ({ page }) => {
+test('touch steers the ship, and the pause button works', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium lets a test hold a finger down.');
   await openGame(page);
   await startQuietRun(page);
   const shipX = () => page.evaluate(() => (window.__scr.game.scene.getScene('MainScene') as MainScene).sim!.shipX);
