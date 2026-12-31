@@ -36,8 +36,8 @@ The API tests empty every table first. They never read `DATABASE_URL` from your 
 The tests in `e2e/` use a separate build (`dist-e2e`, made with `VITE_E2E=1`). Only that build has `window.__scr`, which gives a test the running game and the store. The published site does not have it.
 
 - `game.spec.ts`: steering, HUD, drawing, pause, resizing, crash and restart, that a run needs no new graphics programs, and that a locked ship does not look like a button.
-- `server.spec.ts`: real runs, flown by `autopilot.ts`, are accepted and credited once, also after a lost answer or a sleeping server; tickets, upgrades, leaderboard, live feed, admin panel, damaged data in the browser.
-- `wallet.spec.ts`: linking and withdrawing with a fake wallet that signs with a real key. It copies what real ones do: MetaMask that does not know the network, the MetaMask app on Android that appears late, another account, a second wallet in the same browser, an iPad that says it is a Mac, a MacBook with a touch screen. Also a token contract that is missing or was replaced. No request reaches the real chain.
+- `server.spec.ts`: real runs, flown by `autopilot.ts`, are accepted and credited once, also after a lost answer or a sleeping server; a new release during a run, tickets, upgrades, leaderboard, live feed, admin panel, damaged data in the browser.
+- `wallet.spec.ts`: linking and withdrawing with a fake wallet that signs with a real key. It copies what real ones do: MetaMask that does not know the network, the MetaMask app on Android that appears late, another account, a second wallet in the same browser, one that never answers, an iPad that says it is a Mac, a MacBook with a touch screen. Also a token contract that is missing or was replaced. No request reaches the real chain.
 - `offline.spec.ts`: a second visit without a connection.
 - `mobile.spec.ts`: touch, sound, and that every button can be reached and no text runs off the screen. It does this on small phones, phones with a notch, both also held sideways, and on a tablet. The test writes the notch and the toolbar of the browser into the styles, because a computer has neither.
 
@@ -67,6 +67,7 @@ Last done, with a new wallet each time:
 | 29 December 2026 | 13.61.1 for Chrome, with the real contract on a local chain | Link, reload, add the network, withdraw, tokens arrive |
 | 29 December 2026 | 8.23.0 for Android, in an emulator | Link with one tap, reload, find the pilot of this wallet again, add the network, open the payment window, cancel |
 | 31 December 2026 | 13.61.1 for Chrome, on the page that deploys the contract | On a local chain: add the network, cancel, deploy, deploy again while the wallet is on another network. On SecureChain, with an empty wallet: open the payment window, cancel |
+| 31 December 2026 | 13.61.1 for Chrome, with a copy of the live contract on a local chain | Link, reload, add the network, cancel, finish five old withdrawals one after the other, make a new one |
 
 Not done yet: the MetaMask app on an iPhone.
 

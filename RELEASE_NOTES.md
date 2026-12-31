@@ -5,7 +5,8 @@
 ### Withdrawals
 
 - Withdrawals are back, with a new token contract at `0x731d200CE455F3b03deb10688Bea3B018aDe19B9`. The old one was lost when SecureChain was reset to an older block in the summer, and its tokens with it.
-- Every approved withdrawal that was never used is signed again for the new contract. Pressing the button is enough.
+- Every approved withdrawal that was never used is signed again for the new contract. Pressing the button is enough. With several of them, the next one is offered as soon as the last one is paid.
+- After a withdrawal the game shows the address of the token. MetaMask lists the token only once it was imported with it.
 - If the contract does not answer, the game says that withdrawals are not available and takes no credits. Before, it said only that something went wrong.
 - The overview of the admin panel says whether withdrawals work.
 - The contract is deployed with the wallet in the browser. Its private key no longer has to be written into a file.
@@ -27,6 +28,10 @@
 - On slow computers, a pause could end at once when other keys were pressed at the same moment, and the name box could lose its first space.
 - The game connected to the wallet again at every change of the screen. An account that was switched in that moment did not count, and after a disconnect, Link wallet did not react.
 - Right after the page had loaded, Disconnect wallet did nothing if the wallet was slow to answer.
+- One wallet extension that hangs blocked linking and withdrawing with every other one.
+- If a new release came out while somebody was playing, the page could reload in the middle of the run.
+- The server closed quiet connections before Render's proxy did, so now and then a request failed for no reason.
+- The admin overview counted withdrawn credits under "Tokens claimed", also those that nobody had claimed yet. The number is now called "Credits withdrawn".
 
 ### Faster
 
