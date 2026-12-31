@@ -134,6 +134,18 @@ export class MainScene extends Phaser.Scene {
     if (!keyboard) return;
     const { LEFT, RIGHT, A, D } = Phaser.Input.Keyboard.KeyCodes;
     this.keys = keyboard.addKeys({ left: LEFT, right: RIGHT, a: A, d: D }, false) as Keys;
+
+    // Phaser swallows the game's keys for the whole page, so only during play. Giving them back with the
+    // next frame would be too late: on a slow computer, the name box lost its first space.
+    const captureKeys = () => {
+      if (useStore.getState().gameState === 'PLAYING') keyboard.addCapture(GAME_KEYS);
+      else keyboard.clearCaptures();
+    };
+    captureKeys();
+    this.events.once(Phaser.Scenes.Events.DESTROY, useStore.subscribe((state, previous) => {
+      if (state.gameState !== previous.gameState) captureKeys();
+    }));
+
     const handled = new WeakSet<KeyboardEvent>();
     const onPauseKey = (event: KeyboardEvent) => {
       // Phaser reports a key press again if two more follow in the same frame.
@@ -143,23 +155,15 @@ export class MainScene extends Phaser.Scene {
       const inRun = gameState === 'PLAYING' || gameState === 'PAUSED';
       // Typing in a dialog is not a command.
       if (!inRun || document.querySelector('[aria-modal="true"]')) return;
-      // Holding the key down must not flicker, and must not press the button that was clicked last.
-      if (event.repeat) {
-        event.preventDefault();
-        return;
-      }
       // On the pause screen, Space on a focused button should press that button.
-      if (this.isPaused && event.target instanceof HTMLButtonElement) return;
-      togglePause();
+      if (gameState === 'PAUSED' && !event.repeat && event.target instanceof HTMLButtonElement) return;
+      // Otherwise it must not also press the button that was clicked last.
+      if (event.key === ' ') event.preventDefault();
+      // Holding the key down must not flicker.
+      if (!event.repeat) togglePause();
     };
     keyboard.on('keydown-P', onPauseKey);
     keyboard.on('keydown-SPACE', onPauseKey);
-  }
-
-  /** Phaser swallows these keys for the whole page, so it may only do that during play. */
-  private captureKeys(on: boolean) {
-    if (on) this.input.keyboard?.addCapture(GAME_KEYS);
-    else this.input.keyboard?.clearCaptures();
   }
 
   /** Makes a playing field for this window. Only possible between two runs. */
@@ -219,7 +223,6 @@ export class MainScene extends Phaser.Scene {
     this.hudAt = 0;
     this.isPlaying = true;
     this.isPaused = false;
-    this.captureKeys(true);
   }
 
   update(time: number, delta: number) {
@@ -401,7 +404,6 @@ export class MainScene extends Phaser.Scene {
   private gameOver(sim: Simulation) {
     this.isPlaying = false;
     this.isPaused = false;
-    this.captureKeys(false);
     this.gameSound.stopMusic();
 
     const { width, height, rules, seed, shieldLevel, fuelLevel, gold } = sim.setup;
@@ -425,7 +427,6 @@ export class MainScene extends Phaser.Scene {
 
   private abortRun() {
     this.isPlaying = false;
-    this.captureKeys(false);
     this.gameSound.stopMusic();
     this.clearRun();
   }
@@ -446,7 +447,6 @@ export class MainScene extends Phaser.Scene {
     this.isPaused = true;
     this.tweens.pauseAll();
     this.sparks.pause();
-    this.captureKeys(false);
     this.gameSound.stopMusic();
   }
 
@@ -454,7 +454,6 @@ export class MainScene extends Phaser.Scene {
     this.isPaused = false;
     this.tweens.resumeAll();
     this.sparks.resume();
-    this.captureKeys(true);
   }
 
   private resetShip() {

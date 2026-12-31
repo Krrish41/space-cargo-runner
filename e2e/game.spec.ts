@@ -120,6 +120,16 @@ test('holding Space or Escape counts once, and does not press the button that wa
   expect(await now()).toEqual({ gameState: 'PLAYING', soundEnabled: false });
 });
 
+test('on the pause screen, Space presses the focused button and nothing else', async ({ page }) => {
+  await openGame(page);
+  await startQuietRun(page);
+  await page.keyboard.press('KeyP');
+  await page.getByRole('button', { name: 'Sound off' }).focus();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: 'Sound on' })).toBeVisible();
+  expect(await state(page, (s) => s.gameState)).toBe('PAUSED');
+});
+
 test('a pause holds when more keys follow in the same frame', async ({ page }) => {
   await openGame(page);
   await startQuietRun(page);
@@ -130,6 +140,26 @@ test('a pause holds when more keys follow in the same frame', async ({ page }) =
     }
   });
   expect(await state(page, (s) => s.gameState)).toBe('PAUSED');
+});
+
+test('the page gets its keys back in the moment a run is paused', async ({ page }) => {
+  await openGame(page);
+  await startQuietRun(page);
+  // In one go, so the game cannot draw a frame in between.
+  const swallowed = await page.evaluate(() => {
+    const arrow = () => {
+      const event = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+      document.body.dispatchEvent(Object.defineProperty(event, 'keyCode', { value: 40 }));
+      return event.defaultPrevented;
+    };
+    const { setGameState } = window.__scr.store.getState();
+    const playing = arrow();
+    setGameState('PAUSED');
+    const paused = arrow();
+    setGameState('PLAYING');
+    return { playing, paused, playingAgain: arrow() };
+  });
+  expect(swallowed).toEqual({ playing: true, paused: false, playingAgain: true });
 });
 
 test('leaving the tab pauses the run', async ({ page }) => {

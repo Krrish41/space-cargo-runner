@@ -23,7 +23,7 @@
 - Locked ships and upgrades that cost too much lit up under the mouse, as if they could be picked. In the admin panel, the chosen filter could not be read then.
 - On an iPhone, the admin panel zoomed in as soon as a field was tapped.
 - Holding Space to pause also pressed the button that was clicked last, so the run went on or the sound came back. Holding Escape switched between pause and play many times.
-- On slow computers, a pause could end at once when other keys were pressed at the same moment.
+- On slow computers, a pause could end at once when other keys were pressed at the same moment, and the name box could lose its first space.
 - The game connected to the wallet again at every change of the screen. An account that was switched in that moment did not count, and after a disconnect, Link wallet did not react.
 - Right after the page had loaded, Disconnect wallet did nothing if the wallet was slow to answer.
 
