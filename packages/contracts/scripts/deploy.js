@@ -16,11 +16,13 @@ async function main() {
   console.log("Game server:", ethers.getAddress(gameServer));
 
   const token = await ethers.deployContract("SpaceCargoToken", [gameServer, deployer.address]);
+  // Printed before anything else can fail: from here on the transaction is paid for.
+  console.log("SpaceCargoToken address:", await token.getAddress());
   await token.waitForDeployment();
 
   const accepted = await token.hasRole(await token.GAME_SERVER_ROLE(), gameServer);
   if (!accepted) throw new Error("The contract does not accept the game server.");
-  console.log("SpaceCargoToken deployed to:", await token.getAddress());
+  console.log("Deployed. The contract accepts the game server.");
 }
 
 main().catch((error) => {
