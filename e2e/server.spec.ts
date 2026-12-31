@@ -122,6 +122,30 @@ test('another player sees a finished run in the live feed', async ({ page, brows
   await other.context().close();
 });
 
+test('another player sees a finished run on the open leaderboard without loading it again', async ({ page, browser }) => {
+  await openGame(page);
+  await goOnline(page);
+  const other = await (await browser.newContext()).newPage();
+  // Its server knows nobody yet, so whatever appears has come in live.
+  let loads = 0;
+  await other.route(`${API}/api/leaderboard*`, async (route) => {
+    loads += 1;
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), leaderboard: [] } });
+  });
+  await openGame(other);
+  await goOnline(other);
+  await other.getByRole('button', { name: 'Ranks' }).click();
+  await expect(other.getByText('No runs this month yet.')).toBeVisible();
+  await expect(other.locator('.season-info')).toContainText(/^\w+ season, \d+ \w+ left\./);
+
+  const name = await state(page, (s) => s.user.username);
+  const { score } = await flyRun(page);
+  await expect(other.locator('.runner-list li')).toHaveText(`${name}${score.toLocaleString('en')}`);
+  expect(loads).toBe(1);
+  await other.context().close();
+});
+
 test('upgrades cost what they say, and a refused one costs nothing', async ({ page }) => {
   await openGame(page);
   await goOnline(page);

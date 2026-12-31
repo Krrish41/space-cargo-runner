@@ -1,9 +1,15 @@
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { RULES_VERSION } from 'shared';
+import { formatTimeLeft, seasonName } from '../src/lib/format';
 import type { PendingRun } from '../src/lib/runQueue';
 import { installBrowser, loadApp } from './setup';
 
-vi.mock('socket.io-client', () => ({ io: () => ({ on: () => undefined }) }));
+/** What the page listens to on the live connection, by the name of the event. */
+const live = new Map<string, (data?: unknown) => void>();
+vi.mock('socket.io-client', () => {
+  const on = (event: string, heard: (data?: unknown) => void) => void live.set(event, heard);
+  return { io: () => ({ on, io: { on } }) };
+});
 
 type Reply = { status: number; body: unknown } | 'no answer';
 type Handler = (path: string, body: Record<string, unknown>) => Reply;
@@ -160,6 +166,80 @@ test('while an update is rolled out, runs follow the rules of the server that ga
   await app.session.connect();
   expect(app.tickets.missing('public-1')).toBe(10 - TICKETS.length);
   expect(app.tickets.take('public-1').rules).toBe(RULES_VERSION);
+});
+
+describe('the open leaderboard', () => {
+  const entry = (id: string, highScore: number) => ({ id, username: id, highScore });
+  let asked: string[];
+
+  /** Signs in and opens the board. Afterwards `boards` can change what the server answers. */
+  async function openBoard(boards: Record<string, unknown>) {
+    asked = [];
+    serve(() => ok(pilot()));
+    const { fetch } = globalThis;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname !== '/api/leaderboard') return fetch(url, init);
+      const period = searchParams.get('period')!;
+      asked.push(period);
+      return new Response(JSON.stringify({ success: true, period, ...(boards[period] as object) }));
+    });
+    const app = await loadApp();
+    await app.session.connect();
+    await vi.waitFor(() => expect(live.has('runFinished')).toBe(true));
+    app.useStore.getState().setGameState('LEADERBOARD');
+    await app.session.loadLeaderboard();
+    const scores = () => app.useStore.getState().topRunners?.map(({ id, highScore }) => [id, highScore]);
+    const finish = (id: string, highScore: number, season = 202612) => live.get('runFinished')!({ id, username: id, xp: 1, highScore, season });
+    return { app, scores, finish };
+  }
+  beforeEach(() => live.clear());
+
+  test('moves with every new run, without asking the server again', async () => {
+    const season = { id: 202612, secondsLeft: 60, lastWinner: null };
+    const { app, scores, finish } = await openBoard({ season: { season, leaderboard: [entry('a', 500), entry('b', 300)] } });
+    finish('c', 300); // as good as b, but later
+    finish('b', 100); // worse than before
+    expect(scores()).toEqual([['a', 500], ['b', 300], ['c', 300]]);
+    finish('c', 900);
+    expect(scores()).toEqual([['c', 900], ['a', 500], ['b', 300]]);
+    for (let i = 0; i < 9; i += 1) finish(`d${i}`, 400);
+    expect(scores()).toHaveLength(10);
+    expect(scores()?.at(-1)).toEqual(['d7', 400]);
+    expect(asked).toEqual(['season']);
+    expect(app.useStore.getState().liveFeed).toHaveLength(8);
+  });
+
+  test('is loaded again after a break in the connection, and when a new season has begun', async () => {
+    const old = { season: { id: 202612, secondsLeft: 1, lastWinner: null }, leaderboard: [entry('a', 500)] };
+    const boards: Record<string, unknown> = { season: old };
+    const { app, scores, finish } = await openBoard(boards);
+    boards.season = { ...old, leaderboard: [entry('missed', 700), entry('a', 500)] };
+    live.get('reconnect')!();
+    await vi.waitFor(() => expect(scores()).toHaveLength(2));
+
+    boards.season = { season: { id: 202701, secondsLeft: 9, lastWinner: entry('missed', 700) }, leaderboard: [entry('b', 50)] };
+    finish('b', 50, 202701);
+    expect(scores(), 'the run of the new season is not put on the old board').toEqual([['missed', 700], ['a', 500]]);
+    await vi.waitFor(() => expect(scores()).toEqual([['b', 50]]));
+    expect(app.useStore.getState().season?.id).toBe(202701);
+
+    app.useStore.getState().setGameState('MENU');
+    finish('c', 60, 202702);
+    live.get('reconnect')!();
+    expect(asked, 'nobody looks at the board now').toHaveLength(3);
+  });
+
+  test('says that it cannot load when an old server answers with another board', async () => {
+    const { app } = await openBoard({ season: { period: 'allTime', leaderboard: [entry('a', 500)] } });
+    expect(app.useStore.getState()).toMatchObject({ topRunners: null, leaderboardError: true });
+  });
+});
+
+test('the time left in a season is given in the unit that fits', () => {
+  expect([31 * 86_400, 2 * 86_400, 2 * 86_400 - 1, 7200, 7199, 60, 1].map(formatTimeLeft))
+    .toEqual(['31 days', '2 days', '47 hours', '2 hours', '119 minutes', '1 minute', '1 minute']);
+  expect([202601, 202612].map(seasonName)).toEqual(['January', 'December']);
 });
 
 test('a page that is too old asks for a reload and stops trying', async () => {

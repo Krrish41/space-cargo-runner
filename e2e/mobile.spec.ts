@@ -21,6 +21,31 @@ test('the menu fits a phone and nothing is cut off sideways', async ({ page }) =
   }
 });
 
+test('the longest names and scores fit on the leaderboard of the smallest phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const wide = 'W'.repeat(20);
+  const leaderboard = Array.from({ length: 10 }, (_, i) => ({ id: `pilot-${i}`, username: wide, highScore: 1_234_567 - i }));
+  await page.route('**/api/leaderboard*', (route) => route.fulfill({
+    json: { success: true, period: 'season', season: { id: 202609, secondsLeft: 20 * 86_400, lastWinner: leaderboard[0] }, leaderboard },
+  }));
+  await openGame(page);
+  await page.getByRole('button', { name: 'Ranks' }).tap();
+  // Where the commas stand depends on the language of the browser.
+  await expect(page.locator('.season-info')).toHaveText(/^September season, 20 days left\. Last winner: W{20} with [\d,.]{9,}\.$/);
+  await expect(page.locator('.runner-list li')).toHaveCount(10);
+  const cutOff = await page.locator('.crt-panel, .crt-panel *').evaluateAll((parts) =>
+    parts.filter((part) => part.scrollWidth > part.clientWidth + 1 && getComputedStyle(part).display !== 'inline').map((part) => part.className));
+  expect(cutOff).toEqual([]);
+  // Three tabs side by side, each in one line.
+  const tabs = await page.locator('.leaderboard-tabs button').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().toJSON()));
+  expect(new Set(tabs.map(({ top }) => top)).size).toBe(1);
+  expect(tabs.every(({ height }) => height < 50)).toBe(true);
+  const exit = page.getByRole('button', { name: /^Exit/ });
+  await exit.scrollIntoViewIfNeeded();
+  await exit.tap();
+  await expect(page.getByRole('button', { name: 'Start engine' })).toBeVisible();
+});
+
 const NO_NOTCH = { left: 0, right: 0, top: 0, bottom: 0 };
 
 const TOOLBAR = 75;

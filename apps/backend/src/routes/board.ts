@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { CONFIG_DEFAULTS, getGameConfig } from '../lib/config';
 import { publicIdOf } from '../lib/players';
 import { prisma } from '../lib/prisma';
+import { seasonBoard } from '../lib/seasons';
 
 /** Public, read-only data: config, leaderboard and the live feed. */
 export const boardRouter = Router();
@@ -15,10 +16,15 @@ boardRouter.get('/config', async (_req, res) => {
 });
 
 boardRouter.get('/leaderboard', async (req, res) => {
-  const period = req.query.period === 'weekly' ? 'weekly' : 'allTime';
+  const { period: wanted } = req.query;
+  const period = wanted === 'season' || wanted === 'weekly' ? wanted : 'allTime';
   const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit), 10) || 10));
 
   try {
+    if (period === 'season') {
+      res.json({ success: true, period, ...(await seasonBoard(limit)) });
+      return;
+    }
     if (period === 'weekly') {
       const best = await prisma.gameSession.groupBy({
         by: ['userId'],

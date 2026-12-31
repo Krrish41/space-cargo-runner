@@ -6,11 +6,12 @@ import type { Server } from 'socket.io';
 import { asPilot, findPilotByKey, keyHashOf } from '../lib/auth';
 import { finishFirst, openForOtherWallet } from '../lib/claims';
 import { getGameConfig } from '../lib/config';
-import { cleanUsername, isUuid, publicIdOf, toOwnProfile } from '../lib/players';
+import { cleanUsername, isUuid, lockPilot, publicIdOf, toOwnProfile } from '../lib/players';
 import type { UserWithShip } from '../lib/players';
 import { prisma } from '../lib/prisma';
 import { addressOf, countHits } from '../lib/rateLimit';
 import { airtimeLeft, flyAgain, MISSION_BONUSES, readRun, scoreOf, xpOf } from '../lib/runs';
+import { enterRuns, seasonOf } from '../lib/seasons';
 import { RULES_VERSION } from '../lib/sim';
 import { provesWalletOwnership } from '../lib/walletLink';
 
@@ -23,9 +24,6 @@ const MAX_OPEN_TICKETS = 60;
 
 const isPrismaError = (error: unknown, code: string): boolean =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
-
-const lockPilot = (tx: Prisma.TransactionClient, userId: string) =>
-  tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
 
 // Neon sleeps too, and its first answer can take a few seconds.
 const PATIENT = { maxWait: 10_000, timeout: 15_000 };
@@ -205,13 +203,14 @@ export function playersRouter(io: Server): Router {
     const missions: string[] = [];
     let coins = run.coins;
     let xp = xpOf(score);
+    let at = new Date();
     const updated = await prisma.$transaction(async (tx) => {
       // One run at a time per pilot, so air time and mission bonuses cannot be used twice.
       await lockPilot(tx, pilot.id);
       if (await tx.gameSession.findUnique({ where: { id: flown.runId }, select: { id: true } })) return 'duplicate';
       const current = await tx.user.findUniqueOrThrow({ where: { id: pilot.id } });
-      const now = new Date();
-      const airtime = airtimeLeft(current, now.getTime());
+      at = new Date();
+      const airtime = airtimeLeft(current, at.getTime());
       if (airtime < flown.seconds) return 'early';
 
       const { _max: best } = await tx.gameSession.aggregate({ where: { userId: pilot.id }, _max: { distance: true, cargoCollected: true } });
@@ -224,9 +223,10 @@ export function playersRouter(io: Server): Router {
       await tx.gameSession.create({
         data: {
           id: flown.runId, userId: pilot.id, distance: run.distance, score, cargoCollected: run.cargoCollected,
-          coinsEarned: coins, xpEarned: xp, seconds: run.timeSurvived,
+          coinsEarned: coins, xpEarned: xp, seconds: run.timeSurvived, createdAt: at,
         },
       });
+      await enterRuns(tx, Prisma.sql`"id" = ${flown.runId}`);
       await tx.runTicket.deleteMany({ where: { id: flown.runId } });
       return tx.user.update({
         where: { id: pilot.id },
@@ -235,7 +235,7 @@ export function playersRouter(io: Server): Router {
           xp: { increment: xp },
           highScore: Math.max(current.highScore, score),
           airtimeSeconds: airtime - flown.seconds,
-          airtimeAt: now,
+          airtimeAt: at,
         },
         include: { ship: true },
       });
@@ -255,7 +255,8 @@ export function playersRouter(io: Server): Router {
       username: updated.username,
       xp,
       highScore: score,
-      at: new Date().toISOString(),
+      season: seasonOf(at),
+      at: at.toISOString(),
     });
     res.json({ success: true, score, missions, user: toOwnProfile(updated) });
   }));

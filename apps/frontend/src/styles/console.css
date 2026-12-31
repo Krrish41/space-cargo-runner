@@ -1747,6 +1747,13 @@
   font-size: 0.85rem;
 }
 
+.season-info {
+  margin: 0 0 20px;
+  color: #a7b7d3;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
 .leaderboard-message {
   display: grid;
   justify-items: center;

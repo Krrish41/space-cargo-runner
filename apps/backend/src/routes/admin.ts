@@ -3,8 +3,9 @@ import { Request, Response, Router } from 'express';
 import { isAdminConfigured, issueToken, requireAdmin, verifyAdminPassword } from '../lib/adminAuth';
 import { describeWithdrawals } from '../lib/chain';
 import { getGameConfig, updateGameConfig } from '../lib/config';
-import { cleanUsername, isUuid, MAX_INT } from '../lib/players';
+import { cleanUsername, isUuid, lockPilot, MAX_INT } from '../lib/players';
 import { prisma } from '../lib/prisma';
+import { recountSeason } from '../lib/seasons';
 
 const router = Router();
 
@@ -307,9 +308,18 @@ router.get('/sessions', async (req: Request, res: Response): Promise<void> => {
 
 router.delete('/sessions/:id', async (req: Request, res: Response): Promise<void> => {
   try {
-    const { count } = await prisma.gameSession.deleteMany({ where: { id: String(req.params.id) } });
-    if (count === 0) res.status(404).json({ error: 'Run not found' });
-    else res.json({ success: true });
+    const id = String(req.params.id);
+    const run = await prisma.gameSession.findUnique({ where: { id }, select: { userId: true, createdAt: true } });
+    if (!run) {
+      res.status(404).json({ error: 'Run not found' });
+      return;
+    }
+    await prisma.$transaction(async (tx) => {
+      await lockPilot(tx, run.userId);
+      await tx.gameSession.deleteMany({ where: { id } });
+      await recountSeason(tx, run.userId, run.createdAt);
+    });
+    res.json({ success: true });
   } catch (error) {
     console.error('Admin session delete error:', error);
     res.status(500).json({ error: 'Failed to delete session' });

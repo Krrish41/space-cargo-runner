@@ -1,7 +1,8 @@
 import { DEFAULT_GAME_CONFIG, RULES_VERSION, walletLinkMessage } from 'shared';
-import type { FeedItem, GameConfig, LeaderboardEntry, LeaderboardPeriod, PilotProfile, ShipLevels } from 'shared';
+import type { FeedItem, GameConfig, LeaderboardEntry, LeaderboardPeriod, PilotProfile, Season, ShipLevels } from 'shared';
 import { useStore } from '../store/useStore';
 import { api, ApiError, publicApi } from './api';
+import { BOARD_SIZE } from './board';
 import { BACKEND_URL } from './config';
 import { runQueue } from './runQueue';
 import { storage } from './storage';
@@ -171,22 +172,37 @@ async function listenToFeed(): Promise<void> {
   listening = true;
   try {
     const { io } = await import('socket.io-client');
-    io(BACKEND_URL, { reconnectionDelay: 2000, reconnectionDelayMax: 30_000 }).on('runFinished', (item: FeedItem) => {
-      useStore.getState().pushToLiveFeed(item);
+    const socket = io(BACKEND_URL, { reconnectionDelay: 2000, reconnectionDelayMax: 30_000 });
+    const boardIsOpen = () => useStore.getState().gameState === 'LEADERBOARD';
+    socket.on('runFinished', (run: FeedItem) => {
+      const { season, showNewRun } = useStore.getState();
+      showNewRun(run);
+      if (season && season.id !== run.season && boardIsOpen()) void loadLeaderboard();
+    });
+    // Runs that were finished while the connection was gone never arrived here.
+    socket.io.on('reconnect', () => {
+      void loadFeed();
+      if (boardIsOpen()) void loadLeaderboard();
     });
   } catch {
     listening = false;
   }
 }
 
+/** Loads a board. The one on the screen stays there until its new version has arrived. */
 export async function loadLeaderboard(period: LeaderboardPeriod = useStore.getState().leaderboardPeriod): Promise<void> {
-  useStore.setState({ leaderboardPeriod: period, leaderboardError: false, topRunners: null });
+  const other = period !== useStore.getState().leaderboardPeriod;
+  useStore.setState({ leaderboardPeriod: period, leaderboardError: false, ...(other && { topRunners: null, season: null }) });
   try {
-    const { leaderboard } = await publicApi<{ leaderboard: LeaderboardEntry[] }>(`/api/leaderboard?period=${period}`);
+    const answer = await publicApi<{ period: string; leaderboard: LeaderboardEntry[]; season?: Season }>(
+      `/api/leaderboard?period=${period}&limit=${BOARD_SIZE}`,
+    );
+    // While an update is rolled out, the old server answers with a board that nobody asked for.
+    if (answer.period !== period) throw new Error('The server does not know this board yet');
     // Ignore an answer for a tab the player has already left.
-    if (useStore.getState().leaderboardPeriod === period) useStore.setState({ topRunners: leaderboard });
+    if (useStore.getState().leaderboardPeriod === period) useStore.setState({ topRunners: answer.leaderboard, season: answer.season ?? null });
   } catch {
-    if (useStore.getState().leaderboardPeriod === period) useStore.setState({ topRunners: [], leaderboardError: true });
+    if (useStore.getState().leaderboardPeriod === period) useStore.setState({ topRunners: null, season: null, leaderboardError: true });
   }
 }
 

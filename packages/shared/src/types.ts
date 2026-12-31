@@ -16,7 +16,7 @@ export interface ShipLevels {
 
 // ===== Leaderboard and live feed =====
 
-export type LeaderboardPeriod = 'weekly' | 'allTime';
+export type LeaderboardPeriod = 'season' | 'weekly' | 'allTime';
 
 /** `id` is the pilot's public id. */
 export interface LeaderboardEntry {
@@ -26,14 +26,24 @@ export interface LeaderboardEntry {
   xp?: number;
 }
 
+/** The season that is running. A season is a month in UTC, and its id is written as 202612. */
+export interface Season {
+  id: number;
+  secondsLeft: number;
+  lastWinner: { username: string; highScore: number } | null;
+}
+
 /** One finished run in the live feed: `highScore` is its score, `xp` what it earned. */
 export interface FeedItem {
   id: string;
   username: string;
   xp: number;
   highScore: number;
+  /** The season the run counts for. Only in runs that come in live. */
+  season?: number;
   at?: string;
 }
+
 // ===== Game economy / difficulty config (admin-tunable) =====
 
 export interface GameConfig {

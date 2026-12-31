@@ -1,4 +1,17 @@
-import type { Direction, Simulation } from '../packages/shared/src/sim';
+import { Simulation, SteeringLog } from '../packages/shared/src/sim';
+import type { Direction, RunSetup } from '../packages/shared/src/sim';
+
+/** Flies a whole run and writes its steering down, as the game does. */
+export function fly(setup: RunSetup, steer: (run: Simulation) => Direction = autopilot) {
+  const run = new Simulation(setup);
+  const log = new SteeringLog();
+  while (!run.over) {
+    const direction = steer(run);
+    log.add(direction);
+    run.step(direction);
+  }
+  return { totals: run.totals(), ticks: run.tick, steering: log.toString() };
+}
 
 /**
  * A simple pilot for the tests: dodges what is about to hit the ship, otherwise flies

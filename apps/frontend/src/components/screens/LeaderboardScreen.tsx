@@ -1,12 +1,14 @@
 import { useEffect } from 'react';
 import type { LeaderboardPeriod } from 'shared';
+import { formatTimeLeft, seasonName } from '../../lib/format';
 import { loadLeaderboard } from '../../lib/session';
 import { useStore } from '../../store/useStore';
 import { Panel } from './Panel';
 
-const PERIODS: { id: LeaderboardPeriod; label: string }[] = [
-  { id: 'weekly', label: 'Weekly' },
-  { id: 'allTime', label: 'All-Time' },
+const PERIODS: { id: LeaderboardPeriod; label: string; empty: string }[] = [
+  { id: 'season', label: 'Season', empty: 'No runs this month yet. Be the first!' },
+  { id: 'weekly', label: 'Weekly', empty: 'No runs in the last 7 days. Be the first!' },
+  { id: 'allTime', label: 'All-Time', empty: 'No runs yet. Be the first!' },
 ];
 
 export function LeaderboardScreen() {
@@ -32,12 +34,25 @@ export function LeaderboardScreen() {
           </button>
         ))}
       </div>
-      <Runners period={period} />
+      <SeasonInfo />
+      <Runners empty={PERIODS.find(({ id }) => id === period)!.empty} />
     </Panel>
   );
 }
 
-function Runners({ period }: { period: LeaderboardPeriod }) {
+function SeasonInfo() {
+  const season = useStore((state) => state.season);
+  if (!season) return null;
+  const { id, secondsLeft, lastWinner } = season;
+  return (
+    <p className="season-info">
+      {seasonName(id)} season, {formatTimeLeft(secondsLeft)} left.
+      {lastWinner && <> Last winner: <strong>{lastWinner.username}</strong> with {lastWinner.highScore.toLocaleString()}.</>}
+    </p>
+  );
+}
+
+function Runners({ empty }: { empty: string }) {
   const runners = useStore((state) => state.topRunners);
   const failed = useStore((state) => state.leaderboardError);
   const online = useStore((state) => state.connection === 'online');
@@ -58,15 +73,14 @@ function Runners({ period }: { period: LeaderboardPeriod }) {
       </p>
     );
   }
-  if (runners.length === 0) {
-    return <p className="leaderboard-message">{period === 'weekly' ? 'No runs in the last 7 days. Be the first!' : 'No runs yet. Be the first!'}</p>;
-  }
+  if (runners.length === 0) return <p className="leaderboard-message">{empty}</p>;
   return (
     <ol className="runner-list">
       {runners.map((runner) => {
         const own = runner.id === user.publicId || runner.id === user.id;
         return (
-          <li key={runner.id} className={own ? 'own' : ''}>
+          // With the score in its key, a row that has just changed fades in.
+          <li key={`${runner.id} ${runner.highScore}`} className={`fade-in-ticker ${own ? 'own' : ''}`}>
             <span>{runner.username}{own && ' (You)'}</span>
             <span className="stat-value">{runner.highScore.toLocaleString()}</span>
           </li>

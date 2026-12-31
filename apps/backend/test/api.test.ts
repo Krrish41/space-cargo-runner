@@ -9,10 +9,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { after, before, beforeEach, test } from 'node:test';
+import { after, before, beforeEach, mock, test } from 'node:test';
 import { ethers } from 'ethers';
-import { autopilot } from '../../../e2e/autopilot';
+import { autopilot, fly as flyWith } from '../../../e2e/autopilot';
 import * as shared from '../../../packages/shared/src/scoring';
+import type { LeaderboardEntry as Entry } from '../../../packages/shared/src/types';
 import { CONTRACT_ADDRESS as contract } from '../../frontend/src/contracts/SpaceCargoToken';
 import type { RunTotals } from '../src/lib/runs';
 import type { Direction, RunSetup, Simulation } from '../src/lib/sim';
@@ -50,10 +51,12 @@ const rpc = http.createServer((req, res) => {
 const signer = ethers.Wallet.createRandom();
 
 let base = '';
+let live: import('socket.io').Server;
 let close: () => Promise<void>;
 let prisma: typeof import('../src/lib/prisma').prisma;
 let runs: typeof import('../src/lib/runs');
 let link: typeof import('../src/lib/walletLink');
+let seasons: typeof import('../src/lib/seasons');
 let sim: typeof import('../src/lib/sim');
 let ip = 1;
 
@@ -69,9 +72,11 @@ before(async () => {
   ({ prisma } = await import('../src/lib/prisma'));
   runs = await import('../src/lib/runs');
   link = await import('../src/lib/walletLink');
+  seasons = await import('../src/lib/seasons');
   sim = await import('../src/lib/sim');
   const { server, io } = (await import('../src/app')).createServer();
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  live = io;
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
   close = async () => {
     await io.close();
@@ -132,15 +137,9 @@ const drift = (): Direction => 0;
 /** Flies a run with this seed, and returns what a browser would send. */
 function fly(seed: number, runId: string = crypto.randomUUID(), more: Partial<RunSetup> = {}, steer: (run: Simulation) => Direction = autopilot) {
   const setup = { rules: sim.RULES_VERSION, seed, width: 1280, height: 800, shieldLevel: 1, fuelLevel: 1, gold: false, speedScale: 1, spawnScale: 1, ...more };
-  const run = new sim.Simulation(setup);
-  const log = new sim.SteeringLog();
-  while (!run.over) {
-    const direction = steer(run);
-    log.add(direction);
-    run.step(direction);
-  }
+  const { totals, ticks, steering } = flyWith(setup, steer);
   const { speedScale: _speed, spawnScale: _spawn, ...sent } = setup;
-  return { totals: run.totals(), body: { ...sent, runId, ticks: run.tick, steering: log.toString() } };
+  return { totals, body: { ...sent, runId, ticks, steering } };
 }
 
 /** A ticket with a chosen seed, as if the server had drawn it. */
@@ -378,20 +377,80 @@ test('banned pilots cannot save runs and leave the leaderboard and feed', async 
   const admin = await adminHeaders();
   assert.equal((await post(`/admin/users/${pilot.id}/ban`, { banned: true }, admin)).body.banned, true);
   assert.equal((await flyWithTicket(pilot, 2)).response.status, 403);
-  assert.equal((await get('/leaderboard')).body.leaderboard.length, 0);
-  assert.equal((await get('/leaderboard?period=weekly')).body.leaderboard.length, 0);
+  for (const period of ['allTime', 'weekly', 'season']) assert.equal((await get(`/leaderboard?period=${period}`)).body.leaderboard.length, 0, period);
   assert.equal((await get('/feed')).body.feed.length, 0);
 });
 
 test('public data never contains the pilot id or the payout limits', async () => {
   const pilot = await newPilot();
+  const emit = mock.method(live, 'emit');
   const { totals } = await flyWithTicket(pilot, 1);
-  const pages = await Promise.all([get('/leaderboard'), get('/leaderboard?period=weekly'), get('/feed'), get('/config')]);
-  for (const page of pages) assert.ok(!JSON.stringify(page.body).includes(pilot.id));
-  assert.equal(pages[0].body.leaderboard[0].id, pilot.publicId);
-  assert.equal(pages[1].body.leaderboard[0].highScore, runs.scoreOf(totals));
-  assert.equal(pages[2].body.feed[0].highScore, runs.scoreOf(totals));
-  assert.ok(!/instantPayout/.test(JSON.stringify(pages[3].body)));
+  emit.mock.restore();
+  const [event, message] = emit.mock.calls[0].arguments;
+  assert.deepEqual([event, message.id, message.highScore, message.season], ['runFinished', pilot.publicId, runs.scoreOf(totals), seasons.seasonOf(new Date())]);
+  assert.ok(!JSON.stringify(message).includes(pilot.id));
+  const [feed, config, ...boards] = await Promise.all([
+    get('/feed'), get('/config'), get('/leaderboard'), get('/leaderboard?period=weekly'), get('/leaderboard?period=season'),
+  ]);
+  for (const page of [feed, config, ...boards]) assert.ok(!JSON.stringify(page.body).includes(pilot.id));
+  for (const { body } of boards) {
+    assert.deepEqual(body.leaderboard.map((entry: Entry) => [entry.id, entry.highScore]), [[pilot.publicId, runs.scoreOf(totals)]], body.period);
+  }
+  assert.equal(feed.body.feed[0].highScore, runs.scoreOf(totals));
+  assert.ok(!/instantPayout/.test(JSON.stringify(config.body)));
+});
+
+test('the season board has the best run of each pilot, and of two equal ones the earlier is in front', async () => {
+  const [first, second] = [await newPilot(), await newPilot()];
+  const good = findSeed((totals) => totals.distance >= 750);
+  const { totals } = await flyWithTicket(first, good);
+  await flyWithTicket(second, good);
+  await flyWithTicket(first, findSeed((other) => other.distance < 700, drift), drift);
+  const { season, leaderboard } = (await get('/leaderboard?period=season')).body;
+  assert.deepEqual(leaderboard.map((entry: Entry) => [entry.id, entry.highScore]), [first, second].map((pilot) => [pilot.publicId, runs.scoreOf(totals)]));
+  assert.deepEqual([season.id, season.lastWinner], [seasons.seasonOf(new Date()), null]);
+  assert.ok(season.secondsLeft > 0 && season.secondsLeft <= 31 * 86_400);
+  assert.equal((await get('/leaderboard?period=season&limit=1')).body.leaderboard.length, 1);
+});
+
+test('a new season starts empty and names the winner of the last one', async () => {
+  const [winner, cheat] = [await newPilot(), await newPilot()];
+  await prisma.user.update({ where: { id: cheat.id }, data: { banned: true } });
+  const lastMonth = new Date();
+  lastMonth.setUTCDate(0); // the day before the first
+  for (const [pilot, score] of [[winner, 700], [cheat, 900]] as const) {
+    await prisma.seasonScore.create({ data: { seasonId: seasons.seasonOf(lastMonth), userId: pilot.id, score, updatedAt: lastMonth } });
+  }
+  const { season, leaderboard } = (await get('/leaderboard?period=season')).body;
+  assert.deepEqual([leaderboard, season.lastWinner], [[], { username: winner.username, highScore: 700 }]);
+});
+
+test('runs that were saved without a season are entered when the server starts, however often it does', async () => {
+  const pilot = await newPilot();
+  for (const [createdAt, score] of [
+    ['2025-11-30T23:59:59.999Z', 900], // two months ago
+    ['2025-12-01T00:00:00.000Z', 300], ['2025-12-31T23:59:59.999Z', 500],
+    ['2026-01-01T00:00:00.000Z', 200], ['2026-01-02T00:00:00.000Z', 200],
+    ['2026-01-03T00:00:00.000Z', 0], // from before scores were saved
+  ] as const) await prisma.gameSession.create({ data: { userId: pilot.id, score, createdAt } });
+  const best = async () => (await prisma.seasonScore.findMany({ orderBy: { seasonId: 'asc' } })).map((row) => [row.seasonId, row.score, row.updatedAt.toISOString()]);
+  for (let start = 1; start <= 2; start += 1) {
+    await seasons.fillSeasons(new Date('2026-01-15T12:00:00Z'));
+    assert.deepEqual(await best(), [[202512, 500, '2025-12-31T23:59:59.999Z'], [202601, 200, '2026-01-01T00:00:00.000Z']]);
+  }
+});
+
+test('a run that the admin deletes leaves the season board, and the next best one takes its place', async () => {
+  const pilot = await newPilot();
+  const admin = await adminHeaders();
+  const best = await flyWithTicket(pilot, findSeed((totals) => totals.distance >= 750));
+  const next = await flyWithTicket(pilot, findSeed((totals) => totals.distance < 700, drift), drift);
+  const shown = async () => (await get('/leaderboard?period=season')).body.leaderboard.map((entry: Entry) => entry.highScore);
+  assert.deepEqual(await shown(), [runs.scoreOf(best.totals)]);
+  assert.equal((await call('DELETE', `/admin/sessions/${best.body.runId}`, undefined, admin)).status, 200);
+  assert.deepEqual(await shown(), [runs.scoreOf(next.totals)]);
+  assert.equal((await call('DELETE', `/admin/sessions/${next.body.runId}`, undefined, admin)).status, 200);
+  assert.deepEqual(await shown(), []);
 });
 
 test('maintenance mode refuses runs so the client keeps them for later', async () => {

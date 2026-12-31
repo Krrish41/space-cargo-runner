@@ -37,6 +37,7 @@ model User {
   rewardClaims   RewardClaim[]
   keys           PilotKey[]
   tickets        RunTicket[]
+  seasonScores   SeasonScore[]
 
   @@index([highScore])
   @@index([createdAt])
@@ -91,6 +92,20 @@ model GameSession {
 
   @@index([userId])
   @@index([createdAt])
+}
+
+// The best run of a pilot in one season. Everything in here can be calculated again from GameSession (lib/seasons.ts).
+model SeasonScore {
+  // A month in UTC, written as 202612.
+  seasonId       Int
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  score          Int
+  // When this score was reached. Of two equal scores, the earlier one is in front.
+  updatedAt      DateTime
+
+  @@id([userId, seasonId])
+  @@index([seasonId, score(sort: Desc), updatedAt])
 }
 
 model RewardClaim {

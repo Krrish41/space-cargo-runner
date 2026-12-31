@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { computeScore, computeXp, DEFAULT_GAME_CONFIG, MISSIONS, missionProgress } from 'shared';
-import type { FeedItem, GameConfig, LeaderboardEntry, LeaderboardPeriod, MissionId, PilotProfile, PowerUpKind, RunTotals } from 'shared';
+import type { FeedItem, GameConfig, LeaderboardEntry, LeaderboardPeriod, MissionId, PilotProfile, PowerUpKind, RunTotals, Season } from 'shared';
+import { withRun } from '../lib/board';
 import { runQueue } from '../lib/runQueue';
 import type { FlightRecord } from '../lib/runQueue';
 import { storage } from '../lib/storage';
@@ -102,6 +103,8 @@ export interface GameState {
   topRunners: LeaderboardEntry[] | null;
   leaderboardPeriod: LeaderboardPeriod;
   leaderboardError: boolean;
+  /** The season of the board that is shown, or null on the other boards. */
+  season: Season | null;
 
   gameState: GameScreen;
   distance: number;
@@ -134,7 +137,8 @@ export interface GameState {
   applyProfile: (user: PilotProfile, levels?: { shieldLevel: number; fuelLevel: number }) => void;
   /** The balance on the server. Runs that are not sent yet come on top. */
   setCredits: (onServer: number) => void;
-  pushToLiveFeed: (item: FeedItem) => void;
+  /** A run that somebody has just finished: for the live feed and the open leaderboard. */
+  showNewRun: (run: FeedItem) => void;
   toggleSound: () => void;
   toggleMusic: () => void;
   selectSkin: (skinId: string) => void;
@@ -147,8 +151,9 @@ export const useStore = create<GameState>((set, get) => ({
   gameConfig: { ...DEFAULT_GAME_CONFIG },
   liveFeed: [],
   topRunners: null,
-  leaderboardPeriod: 'allTime',
+  leaderboardPeriod: 'season',
   leaderboardError: false,
+  season: null,
 
   gameState: 'MENU',
   distance: 0,
@@ -309,7 +314,11 @@ export const useStore = create<GameState>((set, get) => ({
     });
   },
 
-  pushToLiveFeed: (item) => set((state) => ({ liveFeed: [item, ...state.liveFeed].slice(0, 8) })),
+  showNewRun: (run) => set(({ liveFeed, topRunners, season }) => ({
+    liveFeed: [run, ...liveFeed].slice(0, 8),
+    // The first run of a new season does not belong on the board of the old one.
+    ...(topRunners && (!season || season.id === run.season) && { topRunners: withRun(topRunners, run) }),
+  })),
 
   toggleSound: () => {
     const soundEnabled = !get().soundEnabled;

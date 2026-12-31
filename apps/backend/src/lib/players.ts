@@ -12,6 +12,10 @@ export function publicIdOf(userId: string): string {
 
 export type UserWithShip = Prisma.UserGetPayload<{ include: { ship: true } }>;
 
+/** Lets only one transaction at a time change what belongs to this pilot. */
+export const lockPilot = (tx: Prisma.TransactionClient, userId: string) =>
+  tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+
 /** The pilot's own profile, without internal columns. */
 export function toOwnProfile(user: UserWithShip) {
   return {
