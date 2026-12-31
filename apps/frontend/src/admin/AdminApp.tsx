@@ -210,7 +210,7 @@ function Numbers() {
     { label: 'Top score', value: fmt(data.topScore) },
     { label: 'Coins in circulation', value: fmt(data.coinsInCirculation) },
     { label: 'Coins earned (all-time)', value: fmt(data.coinsEarnedAllTime) },
-    { label: 'Tokens claimed', value: fmt(data.tokensClaimedAllTime) },
+    { label: 'Credits withdrawn', value: fmt(data.tokensClaimedAllTime) },
     { label: 'Pending claims', value: fmt(data.pendingClaims), warn: data.pendingClaims > 0 },
   ];
 
