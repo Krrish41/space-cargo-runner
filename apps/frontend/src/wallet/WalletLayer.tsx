@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { useConnection, useDisconnect, useSignMessage, WagmiProvider } from 'wagmi';
+import { useConnection, useDisconnect, useSignMessage, WagmiContext } from 'wagmi';
 import { linkWallet } from '../lib/session';
 import { useStore } from '../store/useStore';
 import { withAccess } from './access';
 import { sameAddress } from './address';
-import { queryClient, wagmiConfig } from './config';
+import { queryClient, restoreConnection, wagmiConfig } from './config';
 import ProvenanceWalletModal from './ProvenanceWalletModal';
 import { useWallet } from './walletStore';
 
@@ -14,13 +14,15 @@ export default function WalletLayer() {
   const modalOpen = useWallet((state) => state.modalOpen);
   const closeModal = useWallet((state) => state.closeModal);
 
+  useEffect(() => void restoreConnection(), []);
+
   return (
-    <WagmiProvider config={wagmiConfig}>
+    <WagmiContext.Provider value={wagmiConfig}>
       <QueryClientProvider client={queryClient}>
         <WalletLink />
         <ProvenanceWalletModal isOpen={modalOpen} onClose={closeModal} />
       </QueryClientProvider>
-    </WagmiProvider>
+    </WagmiContext.Provider>
   );
 }
 
@@ -48,7 +50,8 @@ function WalletLink() {
       disconnect: () => {
         askedFor.current = null;
         useWallet.setState({ linkError: null });
-        disconnect();
+        // Right after loading, the wallet may still be answering.
+        void restoreConnection().then(() => disconnect());
       },
     });
   }, [address, disconnect, link]);

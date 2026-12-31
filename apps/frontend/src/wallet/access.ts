@@ -1,6 +1,6 @@
 import { getConnection, switchChain } from 'wagmi/actions';
 import type { Address, Hex } from 'viem';
-import { secureChain, wagmiConfig } from './config';
+import { restoreConnection, secureChain, wagmiConfig } from './config';
 
 type Provider = { request(call: { method: string; params: unknown[] }): Promise<unknown> };
 
@@ -35,6 +35,7 @@ async function toGameNetwork(): Promise<void> {
  * the site has asked again. The extension answers with code 4100, the phone app with -32602.
  */
 export async function withAccess<T>(request: () => Promise<T>): Promise<T> {
+  await restoreConnection();
   try {
     return await request();
   } catch (error) {

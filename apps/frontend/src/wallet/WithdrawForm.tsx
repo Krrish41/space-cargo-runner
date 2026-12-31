@@ -13,7 +13,7 @@ import { queryClient, secureChain, wagmiConfig } from './config';
 
 export default function WithdrawForm() {
   return (
-    // Only the context: WalletLayer has the WagmiProvider, and a second one would drop the connection.
+    // Only the context, as in WalletLayer. See restoreConnection.
     <WagmiContext.Provider value={wagmiConfig}>
       <QueryClientProvider client={queryClient}>
         <Form />

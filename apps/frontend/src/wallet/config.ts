@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { defineChain } from 'viem';
 import { createConfig, http, injected } from 'wagmi';
+import { reconnect } from 'wagmi/actions';
 
 /** With the names from the public list of networks (chainid.network). MetaMask warns about others. */
 export const secureChain = defineChain({
@@ -18,3 +19,15 @@ export const wagmiConfig = createConfig({
 });
 
 export const queryClient = new QueryClient();
+
+let restoring: ReturnType<typeof reconnect> | undefined;
+
+/**
+ * Finds the connection of the last visit, once. Until that is done, wagmi already names the account, but
+ * has no wallet to go with it. WagmiProvider would look again at every change of the screen, and could
+ * bring back an account that the player has just left.
+ */
+export function restoreConnection() {
+  restoring ??= reconnect(wagmiConfig);
+  return restoring;
+}

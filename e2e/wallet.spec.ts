@@ -11,8 +11,9 @@ import { adminHeaders, agePilot, API, giveCredits, goOnline, openGame, serverPil
  * and everything on it is refused with the code `refusal` until the site asks for the account again.
  * With `late` it appears after the page has started, like MetaMask on Android. With
  * `behindAnother` a second wallet is installed, so it can only be found by its announcement.
+ * `answerTime` is how many milliseconds it needs for each answer.
  */
-async function installWallet(page: Page, { knowsNetwork = true, refusal = 4100, late = false, behindAnother = false } = {}) {
+async function installWallet(page: Page, { knowsNetwork = true, refusal = 4100, late = false, behindAnother = false, answerTime = 60 } = {}) {
   const accounts = [privateKeyToAccount(generatePrivateKey()), privateKeyToAccount(generatePrivateKey())];
   let account = accounts[0];
   const requests: { method: string; params: unknown[] }[] = [];
@@ -49,7 +50,7 @@ async function installWallet(page: Page, { knowsNetwork = true, refusal = 4100, 
     const reply = await fetch(`http://127.0.0.1:${E2E_CHAIN_PORT}`, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
     return reply.json();
   });
-  await page.addInitScript(([comesLate, hidden]) => {
+  await page.addInitScript(([comesLate, hidden, wait]) => {
     const ask = Reflect.get(window, 'walletRequest') as (method: string, params: unknown[]) => Promise<{ result?: unknown; error?: { code: number; message: string } }>;
     const listeners = new Map<string, Set<(data: unknown) => void>>();
     const provider = {
@@ -57,7 +58,7 @@ async function installWallet(page: Page, { knowsNetwork = true, refusal = 4100, 
       on: (name: string, listener: (data: unknown) => void) => listeners.set(name, (listeners.get(name) ?? new Set()).add(listener)),
       removeListener: (name: string, listener: (data: unknown) => void) => listeners.get(name)?.delete(listener),
       request: async ({ method, params }: { method: string; params?: unknown[] }) => {
-        await new Promise((answer) => setTimeout(answer, 60)); // no real wallet answers at once
+        await new Promise((answer) => setTimeout(answer, wait)); // no real wallet answers at once
         const { result, error } = await ask(method, params ?? []);
         if (error) throw Object.assign(new Error(error.message), { code: error.code });
         return result;
@@ -78,7 +79,7 @@ async function installWallet(page: Page, { knowsNetwork = true, refusal = 4100, 
     Object.assign(window, { walletEvent: (name: string, data: unknown) => listeners.get(name)?.forEach((listener) => listener(data)) });
     if (comesLate) setTimeout(appear, 700);
     else appear();
-  }, [late, behindAnother] as const);
+  }, [late, behindAnother, answerTime] as const);
   // Balance and receipts are read from the public node; answer from the fake chain.
   await page.route('https://mainnet-rpc.scai.network/**', async (route) => {
     const reply = await fetch(`http://127.0.0.1:${E2E_CHAIN_PORT}`, { method: 'POST', body: route.request().postData() ?? '' });
@@ -324,6 +325,40 @@ test('a large withdrawal waits for the admin, and gives the credits back if refu
   await expect(page.locator('.notice-ok')).toBeVisible();
   expect(wallet.count('eth_sendTransaction')).toBe(1);
   expect((await serverPilot(page)).coins).toBe(2000);
+});
+
+test('the wallet is left alone when the game shows another screen', async ({ page }) => {
+  const wallet = await installWallet(page);
+  await openGame(page);
+  await goOnline(page);
+  await connectWallet(page);
+  await expect(page.getByText('LINKED PILOT')).toBeVisible();
+  const asked = wallet.count('eth_accounts');
+  for (const screen of ['Hangar', 'Upgrades']) {
+    await page.getByRole('button', { name: screen }).click();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200); // the wallet takes 60 ms to answer
+  }
+  expect(wallet.count('eth_accounts')).toBe(asked);
+});
+
+test('right after loading, the game waits for a slow wallet', async ({ page }) => {
+  const wallet = await installWallet(page, { answerTime: 250 });
+  wallet.refuse('personal_sign');
+  await openGame(page);
+  await goOnline(page);
+  await connectWallet(page);
+  await expect.poll(() => wallet.count('personal_sign')).toBe(1);
+
+  // Connected but not linked, so the next visit asks again.
+  wallet.refuse('');
+  await page.reload();
+  await expect(page.getByText('LINKED PILOT')).toBeVisible();
+
+  // The account of the last visit shows before the wallet has answered.
+  await page.reload();
+  await page.getByRole('button', { name: 'Disconnect wallet' }).click();
+  await expect(page.getByRole('button', { name: 'Link wallet' })).toBeVisible();
 });
 
 test('another account in the wallet does not take the pilot without asking', async ({ page }) => {
