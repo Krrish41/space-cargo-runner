@@ -29,5 +29,13 @@
   "private": true,
   "engines": {
     "node": ">=22"
+  },
+  "overrides": {
+    "ethers": {
+      "ws": "^8.23.4"
+    },
+    "viem": {
+      "ws": "^8.23.4"
+    }
   }
 }
