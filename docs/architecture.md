@@ -79,6 +79,8 @@ Sound settings, achievements, skins, and completed missions are kept in the brow
 | `GET /api/rewards/open` | The withdrawal that is not finished yet |
 | `/api/admin/*` | Admin panel, behind a password |
 
+An upgrade request says which level it starts from. If the ship is already past it, only the answer got lost, and nothing is bought again.
+
 The Socket.io event `runFinished` tells every open game about a new run.
 
 ### Trust
@@ -110,14 +112,12 @@ The contract accepts a signature for as long as it is unused, and nobody can tak
 3. An approved claim is signed when the player asks for it. From then on it cannot be rejected.
 4. A pilot has one open claim. Until its signature is used on-chain, the same claim is signed again and no more credits are taken.
 
+Each signature is stored with the contract it is for. If the contract is deployed again, older signatures count as nothing, and their claims are signed again. The answer names the contract too, and the game sends nothing if it knows another one. If there is no contract at the address, or the node does not answer, the player reads that and keeps the credits.
+
 An open claim belongs to one wallet. The pilot cannot link another one before it is finished, because each wallet could use its own signature for the same credits.
 
 ### Data
 
 `User` (pilot, credits, XP, high score, role, ban), `PilotKey` (browsers of a pilot), `RunTicket` (runs that may still be flown), `Ship` (upgrade levels), `GameSession` (one row per run), `RewardClaim` (withdrawals), `GameConfig` (one row of settings). See `apps/backend/prisma/schema.prisma`.
 
-## Deployment
-
-- **Frontend:** a push to `main` runs all tests, builds, and publishes to GitHub Pages (`.github/workflows/deploy.yml`). The Pages source must be set to **GitHub Actions**.
-- **Backend:** Render builds from `main` with `npm run build`, which also applies changes in `schema.prisma` to the database. A change that would delete data stops the build. Make such a change by hand.
-- The site is usually published a few minutes before the backend. Until then runs follow the older rules, and they count. Pages that are still open from before ask for a reload.
+How all of this is published: [deployment.md](deployment.md).
