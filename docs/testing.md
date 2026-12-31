@@ -9,7 +9,7 @@
 | `npm run test:unit` | Rules of a run, store, run queue, sign-in, and retries, with a fake server | |
 | `npm run test:api` | Every API route against a real Postgres | `npm run test:db` first |
 | `npm run test:e2e` | The game in a real browser, with the real backend | `npm run test:db` first |
-| `npm run test:contracts` | The reward contract | |
+| `npm run test:contracts` | The reward contract, and the script that deploys it | |
 
 On Windows, `typecheck` fails with `EPERM` while a backend from this folder is running, because it holds a file that Prisma wants to replace.
 
@@ -22,7 +22,7 @@ These belong to this project only, so it can run next to other projects.
 | Port | Used by |
 | :--- | :--- |
 | 5190 | `npm run dev:frontend` |
-| 5191 | `npm run preview:frontend` |
+| 5191 | `npm run preview:frontend`, and the page that deploys the token contract |
 | 3001 | `npm run dev:backend` |
 | 5192, 3191, 8591 | Browser tests: site, backend, fake blockchain node |
 | 55439 | Test Postgres, container `space-cargo-runner-test-pg` |

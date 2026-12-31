@@ -32,14 +32,13 @@ The admin panel is at `#/admin`, for example `https://krrish41.github.io/space-c
 
 Deploy it again if it is gone. That happened in the summer of 2026, when SecureChain was reset to an older block. Players then read that withdrawals are not available, and no credits are taken.
 
-A deployment is a real transaction and cannot be undone. It costs about 0.0015 SCAI.
+A deployment is a real transaction and cannot be undone. It costs about 0.0015 SCAI. The wallet in your browser, for example MetaMask, pays for it and becomes the admin of the contract. Its private key stays in the wallet.
 
 1. Copy the address that signs the withdrawals from the overview of the admin panel (`The signer is 0x...`).
-2. Copy `packages/contracts/.env.example` to `packages/contracts/.env`. Fill in that address, and the key of the wallet that pays and becomes the admin of the contract.
-3. Run `npm run test:contracts`, then `npm --workspace contracts run deploy:mainnet`. It prints the address of the new contract, then `Deployed. The contract accepts the game server.`
-4. If it is the same address as before, run the deployment once more and use the second address. Otherwise old signatures would work again.
-5. Put the new address into `apps/frontend/src/contracts/SpaceCargoToken.ts` and `apps/backend/src/lib/chain.ts`, run all tests, and push.
-6. The overview must now say `Withdrawals are on`. Then make one small withdrawal in the game.
+2. Copy `packages/contracts/.env.example` to `packages/contracts/.env` and fill in that address.
+3. Run `npm run test:contracts`, then `npm --workspace contracts run deploy:mainnet`. It opens a page at `http://127.0.0.1:5191`. Press the button there and confirm in the wallet.
+4. The script checks the new contract and writes its address into the game and the backend. Run all tests, commit, and push.
+5. The overview must now say `Withdrawals are on`. Then make one small withdrawal in the game.
 
 Withdrawals that were approved but never used are signed again for the new contract. The players take no other step than pressing the button.
 

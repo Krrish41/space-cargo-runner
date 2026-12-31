@@ -17,16 +17,10 @@ module.exports = {
     scaiTestnet: {
       url: "https://testnet-rpc.securechain.ai",
       chainId: 3434,
-      accounts: process.env.DEPLOYER_PRIVATE_KEY
-        ? [process.env.DEPLOYER_PRIVATE_KEY]
-        : [],
     },
     scaiMainnet: {
       url: "https://mainnet-rpc.scai.network",
       chainId: 34,
-      accounts: process.env.DEPLOYER_PRIVATE_KEY
-        ? [process.env.DEPLOYER_PRIVATE_KEY]
-        : [],
     },
   },
   etherscan: {
