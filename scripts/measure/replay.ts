@@ -132,7 +132,7 @@ async function main() {
   const [sent, caught] = ['sent', 'refused'].map((key) => total(changed, key));
   report(
     'replay',
-    `Of ${n(honest)} honest runs, flown by a test pilot in ${wanted.length} browser${wanted.length === 1 ? '' : 's'}, the server refused ${n(refused)} and gave ${n(different)} another score. Of ${n(sent)} runs that were changed afterwards it refused ${n(caught)} (${((100 * caught) / sent).toFixed(1)} %), and the rest can really be flown like that.`,
+    `Of ${n(honest)} honest runs, flown by a test pilot in ${wanted.length} browser${wanted.length === 1 ? '' : 's'}, the server refused ${n(refused)} and gave ${n(different)} another score. Of ${n(sent)} runs that were changed afterwards it refused ${n(caught)}. Only ${n(total(changed, 'higher'))} got a higher score, each with steering that really leads there.`,
     `
 | Honest runs, flown in | Runs | Refused | Accepted with another score |
 | :--- | ---: | ---: | ---: |
@@ -144,7 +144,7 @@ ${changed.map((row) => `| ${row.what} | ${n(row.sent)} | ${n(row.refused)} | ${n
 
 Every run was flown inside the browser, with the rules of the game and a test pilot who also makes mistakes: on nine window sizes, with different ships, each with a random seed. Then the code of the server played it again in Node. The changed runs are the same runs with one thing altered. A score that somebody writes into the request is not in the table, because the server never reads it.
 
-A changed run is accepted only if its steering really leads to an end at that moment. It then gets the score that this steering gives and no other, so ${n(total(changed, 'higher'))} of them with a higher score are runs that somebody could have flown like that.
+A changed run is accepted only if its steering really leads to an end at that moment. It then gets the score that this steering gives and no other. So the ${n(total(changed, 'higher'))} with a higher score are runs that somebody could have flown like that.
 
 Checked on ${today()} by \`scripts/measure/replay.ts\`: ${computer()}.`,
   );

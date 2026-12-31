@@ -64,7 +64,7 @@ The field is fixed when a run starts. If the window changes during the run, the 
 
 ## Playing without the server
 
-The free Render server sleeps when nobody plays and needs about a minute to start.
+The free Render server sleeps after 15 minutes without a request. According to Render it then needs [about one minute](https://render.com/docs/free) to start.
 
 1. The game shows the profile from the last visit at once.
 2. Each run uses up a ticket: an id and a random seed from the server. The browser keeps 10 of them. With no ticket left, the run is a practice run and gives no credits. Somebody who has never reached the server needs no ticket, because the server accepts such runs in a pilot's first 10 minutes.

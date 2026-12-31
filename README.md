@@ -4,7 +4,9 @@ A space arcade game for the browser. You steer a cargo ship through asteroids, m
 
 **Play it:** [krrish41.github.io/space-cargo-runner](https://krrish41.github.io/space-cargo-runner/). It needs no account and runs on phones and computers.
 
-![The start page: the ship in its hangar, with the record to beat and the button that starts the engine. The pilots are samples](docs/images/start.jpg)
+![The start page: the ship in its hangar, with the record to beat and the button that starts the engine](docs/images/start.jpg)
+
+*Taken from a local copy. The pilots and their scores are samples.*
 
 > This is a standalone, smaller version. The backend I worked on during my EtherAuthority internship was built in the company's environment and is not included here.
 
@@ -15,14 +17,14 @@ A space arcade game for the browser. You steer a cargo ship through asteroids, m
 - Ship upgrades, missions, achievements and ship skins
 - A leaderboard with monthly seasons that moves while you look at it, and a live feed of finished runs
 - Playable without the server: finished runs wait in the browser and are sent later
-- Optional: link a wallet and withdraw credits as SCR tokens on SecureChain
+- Optional: link a wallet and withdraw credits as SCR on SecureChain. SCR is the game's own token and not a way to earn money: its contract creates it for withdrawals and has no function to buy it or to exchange it for anything
 - An admin panel for pilots, runs, withdrawals and game settings
 
 [How to play](docs/game-guide.md) describes every hazard and power-up.
 
 ## Measured
 
-- <!-- replay -->Of 12,000 honest runs, flown by a test pilot in 3 browsers, the server refused 0 and gave 0 another score. Of 84,000 runs that were changed afterwards it refused 79,659 (94.8 %), and the rest can really be flown like that.<!-- /replay -->
+- <!-- replay -->Of 12,000 honest runs, flown by a test pilot in 3 browsers, the server refused 0 and gave 0 another score. Of 84,000 runs that were changed afterwards it refused 79,659. Only 421 got a higher score, each with steering that really leads there.<!-- /replay -->
 <!-- live --><!-- /live --><!-- leaderboard --><!-- /leaderboard -->
 
 [docs/measurements.md](docs/measurements.md) says how, on which computer and when. The script writes this line itself.
@@ -62,7 +64,7 @@ npm run dev:backend
 
 ## Limits
 
-- The free server sleeps when nobody plays and needs about a minute to wake up. Until then you see the records from your last visit. After 10 runs without contact you fly practice runs that give no credits.
+- The free server sleeps after 15 minutes without a visitor and needs [about a minute](https://render.com/docs/free) to start again. Until then you see the records from your last visit. After 10 runs without contact you fly practice runs that give no credits.
 - A program that steers well can still earn credits, but only as fast as time passes. Daily limits and a check by the admin keep the damage small.
 - The hangar and the ship on the start page are pictures from an image generator, not drawn by hand.
 - Achievements, skins and settings stay in one browser.
