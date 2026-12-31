@@ -1321,6 +1321,12 @@
   -webkit-text-fill-color: var(--danger);
 }
 
+.game-over-panel .record-text {
+  background: none;
+  -webkit-text-fill-color: var(--gold);
+  text-shadow: 0 0 24px rgba(255, 209, 102, 0.45);
+}
+
 .game-over-panel .notice {
   margin-bottom: 18px;
 }
@@ -1343,6 +1349,8 @@
   font-size: var(--text-m);
   letter-spacing: 1px;
 }
+
+.after-record { color: var(--text-muted); }
 
 .credits-earned {
   margin: 0 0 14px;

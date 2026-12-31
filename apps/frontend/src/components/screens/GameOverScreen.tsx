@@ -13,6 +13,7 @@ export function GameOverScreen() {
   const { setGameState, startRun } = useStore.getState();
 
   if (!run) return null;
+  const record = run.firstPlace ? 'First place this season' : run.newBest ? 'New record' : null;
   const stats: [string, string | number][] = [
     ['Score', run.score],
     ['Best', run.bestScore],
@@ -24,8 +25,8 @@ export function GameOverScreen() {
 
   return (
     <div className="crt-panel game-over-panel">
-      <h2 className="title emergency-text">CRITICAL FAILURE</h2>
-      {reason && <p className="failure-reason">{reason}</p>}
+      <h2 className={`title ${record ? 'record-text' : 'emergency-text'}`}>{record ?? 'CRITICAL FAILURE'}</h2>
+      {reason && <p className={`failure-reason ${record ? 'after-record' : ''}`}>{reason}</p>}
       <div className="run-summary-grid">
         {stats.map(([label, value]) => (
           <div key={label}>
@@ -39,7 +40,7 @@ export function GameOverScreen() {
       ) : (
         <p className="credits-earned">Credits Earned: +{run.coins} <Coins size={14} className="inline-icon" /></p>
       )}
-      {run.newBest && <p className="unlock-callout new-best"><Trophy size={18} /> New personal best</p>}
+      {run.newBest && run.firstPlace && <p className="unlock-callout new-best"><Trophy size={18} /> New personal best</p>}
       {run.unlocked.length > 0 && <p className="unlock-callout"><Medal size={18} /> {run.unlocked.join(', ')} unlocked</p>}
       {run.bonuses.length > 0 && <p className="unlock-callout"><Medal size={18} /> Mission complete. {run.bonuses.join(', ')}</p>}
       {!online && !run.practice && runQueue.all().length > 0 && (

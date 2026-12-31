@@ -36,6 +36,8 @@ export interface RunSummary extends RunTotals {
   bestScore: number;
   /** Better than every run before it. False for the first run, which has nothing to beat. */
   newBest: boolean;
+  /** Whether it leads the season. Only the server knows that, so it comes a moment later. */
+  firstPlace?: boolean;
   unlocked: string[];
   bonuses: string[];
 }

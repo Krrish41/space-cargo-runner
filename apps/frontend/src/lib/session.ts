@@ -135,6 +135,7 @@ async function sendRuns(): Promise<void> {
       const { user } = await api<{ user: ServerPilot }>('/api/user/sync', { userId: storage.get('userId'), ...run });
       runQueue.remove(run.runId);
       applyServerPilot(user);
+      void lookForFirstPlace(run.score);
     } catch (error) {
       if (error instanceof ApiError && !error.temporary) {
         // The server will never accept this one, so do not let it block the others.
@@ -147,6 +148,23 @@ async function sendRuns(): Promise<void> {
       scheduleRetry();
       return;
     }
+  }
+}
+
+/** Tells the end screen if the run on it leads the season now. */
+async function lookForFirstPlace(score: number): Promise<void> {
+  const onScreen = () => {
+    const { gameState, lastRun } = useStore.getState();
+    return gameState === 'GAME_OVER' && lastRun?.score === score ? lastRun : null;
+  };
+  if (!onScreen()) return;
+  try {
+    const { leaderboard: [first] } = await askForBoard('season');
+    const run = onScreen();
+    const leads = first?.id === useStore.getState().user.publicId && first.highScore === score;
+    if (run && leads) useStore.setState({ lastRun: { ...run, firstPlace: true } });
+  } catch {
+    // The screen is right without it.
   }
 }
 

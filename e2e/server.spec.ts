@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { E2E_ADMIN_PASSWORD } from '../scripts/test-env.mjs';
-import { API, flyRun, giveCredits, goOnline, openGame, playFor, serverPilot, sleepServer, startQuietRun, state, test } from './helpers';
+import { API, crash, flyRun, giveCredits, goOnline, openGame, playFor, serverPilot, sleepServer, startQuietRun, state, test } from './helpers';
 
 const pendingRuns = () => localStorage.getItem('scr:pendingRuns');
 
@@ -145,6 +145,35 @@ test('another player sees a finished run on the open leaderboard without loading
   await expect(other.locator('.runner-list li', { hasText: name })).toHaveText(`${name}${score.toLocaleString('en')}`);
   expect(loads).toBe(1);
   await other.context().close();
+});
+
+test('the end screen puts a record first, and the first place of the season above it', async ({ page }) => {
+  let others: object[] = [{ id: 'somebody', username: 'Ada', highScore: 10_000_000 }];
+  await page.route(`${API}/api/leaderboard?period=season*`, async (route) => {
+    const response = await route.fetch();
+    const own = await state(page, ({ user, lastRun }) => ({ id: user.publicId, username: user.username, highScore: lastRun?.score }));
+    await route.fulfill({ response, json: { ...(await response.json()), leaderboard: [...others, own] } });
+  });
+  await openGame(page);
+  await goOnline(page);
+  const asked = page.waitForResponse(/period=season/);
+  await flyRun(page);
+  await asked;
+  await expect(page.getByRole('heading', { name: 'Critical failure' })).toBeVisible();
+
+  others = [];
+  await page.getByRole('button', { name: 'Return to menu' }).click();
+  await flyRun(page);
+  await expect(page.getByRole('heading', { name: 'First place this season' })).toHaveCSS('-webkit-text-fill-color', 'rgb(255, 209, 102)');
+
+  // Any distance beats this. The server refuses a run in which nothing appears, so it cannot lead.
+  await page.getByRole('button', { name: 'Return to menu' }).click();
+  await page.evaluate(() => window.__scr.store.setState(({ user }) => ({ user: { ...user, highScore: 1 } })));
+  await startQuietRun(page);
+  await playFor(page, 500);
+  await crash(page);
+  await expect(page.getByRole('heading', { name: 'New record' })).toBeVisible();
+  await expect(page.locator('.failure-reason')).toHaveText('REASON: HULL COMPROMISED');
 });
 
 test('upgrades cost what they say, and a refused one costs nothing', async ({ page }) => {

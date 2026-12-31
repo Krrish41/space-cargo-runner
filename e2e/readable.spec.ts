@@ -134,6 +134,8 @@ for (const [device, width, height] of [['a computer', 1280, 800], ['a small lapt
     await page.getByRole('main').getByRole('button', { name: 'Resume' }).click();
     await crash(page);
     await look(page, info, 'game over');
+    await page.evaluate(() => window.__scr.store.setState(({ lastRun }) => ({ lastRun: { ...lastRun!, newBest: true, firstPlace: true } })));
+    await look(page, info, 'game over with a record');
   });
 
   test('without the server everything is readable', async ({ page }, info) => {

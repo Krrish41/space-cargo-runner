@@ -72,7 +72,7 @@ export async function playFor(page: Page, ms: number) {
 export const elapsed = (page: Page): Promise<number> =>
   page.evaluate(() => (window.__scr.game.scene.getScene('MainScene') as MainScene).sim!.elapsedMs);
 
-const gameOver = (page: Page) => expect(page.getByRole('heading', { name: 'Critical failure' })).toBeVisible();
+const gameOver = (page: Page) => expect(page.getByRole('heading', { name: /critical failure|new record|first place/i })).toBeVisible();
 
 /** Ends a quiet run. */
 export async function crash(page: Page) {
