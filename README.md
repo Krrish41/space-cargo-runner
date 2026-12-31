@@ -8,6 +8,8 @@
 
 ---
 
+How to play, with all hazards and power-ups: [docs/game-guide.md](docs/game-guide.md).
+
 ## Features
 
 - **High-Octane Gameplay**: Fast lateral ship controls with keyboard, pointer, or touch input. Dodge asteroids, mines, and space debris.
@@ -31,7 +33,7 @@ apps/backend       Express + Socket.io API, Prisma persistence, PostgreSQL
 packages/shared    Rules of a run, score formula, and shared TypeScript types
 packages/contracts Reward token contract (Hardhat)
 e2e                Browser tests (Playwright)
-docs               Architecture, testing, game design, and product writeup
+docs               Game guide, architecture, testing, deployment, game design, and a writeup
 .github/workflows  Tests and GitHub Pages deployment
 ```
 
@@ -104,6 +106,8 @@ npm run preview:frontend
 ```
 
 **GitHub Actions**: A CI/CD workflow is included in `.github/workflows/`. On every push to the `main` branch it runs all tests, builds the frontend, and deploys the `apps/frontend/dist` folder to GitHub Pages. A failing test stops the deploy.
+
+The backend, its variables, and the token contract are described in [docs/deployment.md](docs/deployment.md).
 
 ### Playability without a Backend
 

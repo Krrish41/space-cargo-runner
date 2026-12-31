@@ -1,4 +1,4 @@
-# Space Cargo Runner - Game Documentation
+# Game Guide
 
 ## Overview
 
@@ -102,6 +102,7 @@ The Hangar contains unlockable skins:
 
 ## Technical Documentation
 
-- [Architecture](docs/architecture.md): how the game, the server, and the deployment work.
-- [Testing](docs/testing.md): test commands and ports.
-- [README](README.md): local setup.
+- [Architecture](architecture.md): how the game, the server, and the deployment work.
+- [Testing](testing.md): test commands and ports.
+- [Deployment](deployment.md): how it is published.
+- [README](../README.md): local setup.

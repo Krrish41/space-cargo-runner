@@ -36,8 +36,8 @@ The API tests empty every table first. They never read `DATABASE_URL` from your 
 The tests in `e2e/` use a separate build (`dist-e2e`, made with `VITE_E2E=1`). Only that build has `window.__scr`, which gives a test the running game and the store. The published site does not have it.
 
 - `game.spec.ts`: steering, HUD, drawing, pause, resizing, crash and restart, and that a run needs no new graphics programs.
-- `server.spec.ts`: real runs, flown by `autopilot.ts`, are accepted and credited once, also after a lost answer or a sleeping server; tickets, upgrades, leaderboard, live feed, admin panel.
-- `wallet.spec.ts`: linking and withdrawing with a fake wallet that signs with a real key. It copies what real ones do: MetaMask that does not know the network, the MetaMask app on Android that appears late, another account, a second wallet in the same browser. No request reaches the real chain.
+- `server.spec.ts`: real runs, flown by `autopilot.ts`, are accepted and credited once, also after a lost answer or a sleeping server; tickets, upgrades, leaderboard, live feed, admin panel, damaged data in the browser.
+- `wallet.spec.ts`: linking and withdrawing with a fake wallet that signs with a real key. It copies what real ones do: MetaMask that does not know the network, the MetaMask app on Android that appears late, another account, a second wallet in the same browser. Also a token contract that is missing or was replaced. No request reaches the real chain.
 - `offline.spec.ts`: a second visit without a connection.
 - `mobile.spec.ts`: touch, and that every button can be reached and no text runs off the screen. It does this on small phones, phones with a notch, both also held sideways, and on a tablet.
 
