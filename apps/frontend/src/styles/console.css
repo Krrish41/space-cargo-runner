@@ -1185,6 +1185,13 @@
   color: var(--primary);
 }
 
+/* One click marks the whole address, ready to copy. */
+.token-address {
+  overflow-wrap: anywhere;
+  -webkit-user-select: all;
+  user-select: all;
+}
+
 .load-error {
   position: fixed;
   left: 50%;

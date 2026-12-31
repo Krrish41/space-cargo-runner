@@ -1,6 +1,7 @@
 import { devices, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { CONTRACT_ADDRESS } from '../apps/frontend/src/contracts/SpaceCargoToken';
 import { E2E_CHAIN_PORT } from '../scripts/test-env.mjs';
 import { adminHeaders, agePilot, API, giveCredits, goOnline, openGame, serverPilot, startQuietRun, state, test } from './helpers';
 
@@ -155,7 +156,9 @@ test('link a wallet and withdraw credits', async ({ page }) => {
   await expect(submit).toBeDisabled(); // below the minimum
   await amount.fill('200');
   await submit.click();
-  await expect(page.locator('.notice-ok')).toBeVisible();
+  await expect(page.locator('.notice-ok')).toContainText(CONTRACT_ADDRESS); // MetaMask lists a token only after it was imported
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.locator('.notice-ok').evaluate((notice) => notice.scrollWidth - notice.clientWidth)).toBeLessThanOrEqual(0);
   expect(wallet.count('eth_sendTransaction')).toBe(1);
   expect((await serverPilot(page)).coins).toBe(300);
   await expect(page.locator('.credit-balance')).toContainText('300');

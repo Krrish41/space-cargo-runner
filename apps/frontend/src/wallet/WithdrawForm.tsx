@@ -156,7 +156,11 @@ function Form() {
         {note && <p className="notice">{note}</p>}
         {error && <p className="notice notice-error">{error}</p>}
         {receipt.isError && <p className="notice notice-error">The transaction failed on-chain. Press the button to try again; no more credits are taken.</p>}
-        {receipt.isSuccess && <p className="notice notice-ok">Tokens claimed. Check your wallet.</p>}
+        {receipt.isSuccess && (
+          <p className="notice notice-ok">
+            Tokens claimed. If your wallet does not list them, import the token with this address: <span className="token-address">{CONTRACT_ADDRESS}</span>
+          </p>
+        )}
       </div>
     </div>
   );
