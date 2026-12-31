@@ -1,4 +1,4 @@
-import { Coins, Medal, Wallet } from 'lucide-react';
+import { Coins, Medal, Trophy, Wallet } from 'lucide-react';
 import { runQueue } from '../../lib/runQueue';
 import { formatTime } from '../../lib/format';
 import { useStore } from '../../store/useStore';
@@ -39,6 +39,7 @@ export function GameOverScreen() {
       ) : (
         <p className="credits-earned">Credits Earned: +{run.coins} <Coins size={14} className="inline-icon" /></p>
       )}
+      {run.newBest && <p className="unlock-callout new-best"><Trophy size={18} /> New personal best</p>}
       {run.unlocked.length > 0 && <p className="unlock-callout"><Medal size={18} /> {run.unlocked.join(', ')} unlocked</p>}
       {run.bonuses.length > 0 && <p className="unlock-callout"><Medal size={18} /> Mission complete. {run.bonuses.join(', ')}</p>}
       {!online && !run.practice && runQueue.all().length > 0 && (

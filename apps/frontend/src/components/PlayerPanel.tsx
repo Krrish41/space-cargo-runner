@@ -15,14 +15,14 @@ export function PlayerPanel({ onRename }: { onRename: () => void }) {
   return (
     <div className="console-interactive wallet-panel-container">
       <div className="player-id-panel">
-        <div className={`status-light ${linked ? 'connected' : 'disconnected'}`} />
+        {linked && <div className="status-light connected" />}
         <div className="player-row">
           <div className="profile-avatar">
             <User size={24} color={linked ? 'var(--primary)' : '#8899b5'} />
           </div>
           <div className="pilot-meta">
             <span className="panel-label">
-              {linked ? 'LINKED' : 'GUEST'}<span className="pilot-long"> PILOT</span>
+              {linked ? <>LINKED<span className="pilot-long"> PILOT</span></> : 'PILOT'}
               <span className="credits-short"> &middot; {coins} <Coins size={12} className="inline-icon" /></span>
             </span>
             <button className="pilot-name" onClick={onRename} title="Change name">{username}</button>
@@ -36,7 +36,7 @@ export function PlayerPanel({ onRename }: { onRename: () => void }) {
               <LogOut size={16} />
             </button>
           ) : (
-            <button className="physical-btn primary link-wallet-btn" onClick={openModal} aria-label="Link wallet">
+            <button className="physical-btn link-wallet-btn" onClick={openModal} aria-label="Link wallet">
               <Wallet size={16} /> <span>LINK<span className="pilot-long"> WALLET</span></span>
             </button>
           )}

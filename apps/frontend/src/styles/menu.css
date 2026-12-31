@@ -1,0 +1,422 @@
+/* The start page and the ship hangar: quiet instruments around the ship in its dock. */
+
+.neon-title {
+  margin: 0;
+  color: #fff;
+  font-family: var(--display);
+  font-size: min(5.2vw, 11vh, 6rem);
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-shadow: 0 0 0.08em #fff, 0 0 0.35em var(--primary), 0 0 0.9em var(--primary);
+}
+
+.neon-title br { display: none; }
+
+/* The dock has drawn the letters as a sign. Here they stay for screen readers and for marking text. */
+.neon-title.drawn-in-dock {
+  color: transparent;
+  text-shadow: none;
+}
+
+.screen-menu .center-stage { align-items: stretch; }
+
+.menu-screen {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 290px) minmax(0, 1fr) minmax(0, 290px);
+  gap: 16px 24px;
+  width: 100%;
+  max-width: 1720px;
+  padding: 0 clamp(20px, 3vw, 48px);
+}
+
+.menu-screen .neon-title { grid-column: 1 / -1; }
+
+.dock-slot { min-width: 0; }
+
+.menu-screen .dock-slot {
+  align-self: end;
+  height: min(100%, 46vh);
+}
+
+.mission-strip,
+.flight-board {
+  align-self: end;
+  text-align: left;
+}
+
+.mission-strip {
+  display: grid;
+  gap: 10px;
+}
+
+.mission-chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px 14px;
+  overflow: hidden;
+  border-radius: var(--radius-button);
+  background: rgba(4, 9, 14, 0.72);
+  color: #c4d2e8;
+}
+
+.mission-chip strong {
+  color: #fff;
+  font-size: var(--text-l);
+  white-space: nowrap;
+}
+
+.mission-meter {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--primary);
+  transform-origin: left;
+}
+
+.mission-chip.completed strong { color: var(--primary); }
+
+.flight-board {
+  padding: 16px;
+  border-radius: var(--radius-card);
+  background: rgba(4, 9, 14, 0.72);
+  color: #c4d2e8;
+}
+
+.flight-board h2 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: #fff;
+  font-size: var(--text-m);
+}
+
+.flight-board small {
+  color: var(--text-muted);
+  font-family: var(--body);
+  font-size: var(--text-s);
+  font-weight: 500;
+}
+
+.flight-board p { margin: 10px 0 0; }
+
+.top-flights {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.top-flights li,
+.own-best,
+.comms-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.top-flights li > :first-child,
+.comms-item > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-flights .stat-value,
+.own-best .stat-value { color: #fff; }
+
+.top-flights li:first-child { color: #fff; }
+
+.top-flights li:first-child .stat-value {
+  color: var(--gold);
+  font-size: var(--text-xl);
+}
+
+.flight-board .season-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.season-left .status-light {
+  width: 8px;
+  height: 8px;
+}
+
+.flight-board .landed { margin: 14px 0 0; }
+
+.comms-item strong {
+  flex: 1;
+  color: #fff;
+}
+
+.comms-time {
+  flex-shrink: 0;
+  min-width: 4.2em;
+  text-align: right;
+  color: var(--text-muted);
+}
+
+.comms-notice {
+  color: #fff;
+  line-height: 1.4;
+}
+
+.console-dashboard {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 22px clamp(20px, 3vw, 48px) 28px;
+  background: linear-gradient(transparent, rgba(2, 4, 7, 0.75) 40%);
+  pointer-events: auto;
+}
+
+.start-btn {
+  width: min(400px, 100%);
+  margin: 0;
+  padding: 16px 24px;
+  font-size: var(--text-xl);
+}
+
+.steering-hint {
+  margin: 0;
+  color: #dbe6f7;
+  text-align: center;
+}
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  width: min(1040px, 100%);
+}
+
+.dashboard-grid .physical-btn {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 8px;
+  color: #c4d2e8;
+  font-size: var(--text-m);
+}
+
+/* ===== Ship hangar ===== */
+
+.hangar-screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+  align-items: center;
+  gap: 32px;
+  width: 100%;
+  height: 100%;
+  max-width: 1400px;
+  padding: 0 clamp(20px, 3vw, 48px);
+}
+
+.hangar-screen .dock-slot { height: min(100%, 64vh); }
+
+.hangar-panel {
+  max-height: 100%;
+  padding: 24px;
+}
+
+.skin-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.skin-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 14px;
+  min-width: 0;
+  min-height: 72px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(136, 153, 181, 0.3);
+  background: rgba(0, 0, 0, 0.35);
+  color: #a7b7d3;
+  text-align: left;
+  text-transform: none;
+}
+
+.skin-card strong {
+  color: #fff;
+  font-size: var(--text-m);
+}
+
+.skin-card small {
+  font-family: var(--body);
+  font-size: var(--text-m);
+  font-weight: 500;
+}
+
+.skin-swatch {
+  grid-row: span 2;
+  width: 14px;
+  height: 44px;
+  border-radius: 4px;
+  box-shadow: 0 0 14px currentColor;
+}
+
+.skin-card:hover:not(:disabled) { border-color: var(--primary); }
+
+.skin-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.skin-card.selected {
+  border-color: var(--primary);
+  background: rgba(0, 255, 204, 0.08);
+}
+
+.skin-card.selected small { color: var(--primary); }
+
+/* A low window, such as a laptop with a full browser bar. */
+@media (max-height: 820px) and (min-width: 901px) {
+  .mission-chip { min-height: 46px; padding: 8px 12px; }
+  .flight-board { padding: 12px 14px; }
+  .console-dashboard { gap: 10px; padding-block: 12px 16px; }
+  .start-btn { padding-block: 12px; }
+}
+
+/* Upright: the ship gets the middle, and everything else lies above and below it. */
+@media (max-width: 900px) and (min-height: 501px) {
+  .menu-screen,
+  .hangar-screen { flex: 1 0 auto; }
+
+  .screen-hangar .center-stage { flex: 1 1 auto !important; min-height: 0; padding-top: calc(env(safe-area-inset-top, 0px) + 82px); }
+
+  .menu-screen {
+    grid-template: auto minmax(110px, 1fr) auto auto / minmax(0, 1fr);
+    gap: 8px;
+    padding: 0 8px;
+  }
+
+  .menu-screen .neon-title { font-size: clamp(1.9rem, 10.4vw, 5rem); }
+
+  .neon-title br { display: inline; }
+
+  .menu-screen .dock-slot { order: 1; align-self: stretch; height: auto; }
+
+  .flight-board { order: 2; padding: 10px 12px; }
+
+  .flight-board h2 { display: none; }
+
+  .flight-board p { margin-top: 4px; }
+
+  /* The one to beat is enough here. The Ranks button has all of them. */
+  .top-flights li:not(:first-child),
+  .flight-board .comms-item ~ .comms-item { display: none; }
+
+  .comms-item strong::before { content: 'Landed: '; color: #c4d2e8; font-weight: 500; }
+
+  .top-flights li:first-child > :first-child::before { content: 'Record: '; color: #c4d2e8; }
+
+  .mission-strip {
+    order: 3;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .mission-chip {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 8px 10px 10px;
+    font-size: var(--text-s);
+    line-height: 1.2;
+  }
+
+  .console-dashboard {
+    gap: 8px;
+    padding: 8px 8px calc(env(safe-area-inset-bottom, 0px) + 10px);
+  }
+
+  .start-btn { width: 100%; padding: 14px; }
+
+  .dashboard-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .dashboard-grid .physical-btn { flex-direction: column; gap: 4px; padding: 8px 2px; font-size: var(--text-s); }
+
+  .hangar-screen {
+    grid-template: minmax(110px, 1fr) auto / minmax(0, 1fr);
+    gap: 12px;
+    padding: 0;
+  }
+
+  .hangar-screen .dock-slot { align-self: stretch; height: auto; }
+}
+
+/* A phone held sideways: the name moves into the corner, and the ship stands between the lists. */
+@media (max-height: 500px) and (min-width: 601px) {
+  .menu-screen {
+    grid-template: minmax(0, 1fr) / minmax(0, 200px) minmax(0, 1fr) minmax(0, 256px);
+    gap: 12px;
+    padding: 0;
+  }
+
+  .menu-screen .neon-title {
+    position: absolute;
+    top: 8px;
+    left: calc(env(safe-area-inset-left, 0px) + 16px);
+    font-size: var(--text-l);
+    text-align: left;
+  }
+
+  .neon-title br { display: inline; }
+
+  .menu-screen .dock-slot { height: 100%; }
+
+  .mission-strip { gap: 6px; }
+
+  .mission-chip { min-height: 44px; padding: 6px 10px; font-size: var(--text-s); line-height: 1.2; }
+
+  .flight-board { padding: 10px 12px; }
+
+  .flight-board .season-left { font-size: var(--text-s); }
+
+  .top-flights li:not(:first-child),
+  .flight-board .landed,
+  .flight-board .comms-item { display: none; }
+
+  .flight-board p { margin-top: 4px; }
+
+  .console-dashboard {
+    gap: 6px;
+    padding: 6px 12px calc(env(safe-area-inset-bottom, 0px) + 8px);
+  }
+
+  .start-btn { min-height: 48px; padding: 8px; font-size: var(--text-l); }
+
+  .steering-hint { display: none; }
+
+  .dashboard-grid { gap: 6px; }
+
+  .dashboard-grid .physical-btn { padding: 6px 2px; font-size: var(--text-s); }
+
+  .dashboard-grid svg { display: none; }
+
+  .hangar-screen { grid-template-columns: minmax(0, 1fr) minmax(0, 320px); gap: 12px; padding: 0; }
+
+  .hangar-panel { padding: 12px 16px; }
+
+  .skin-card { min-height: 56px; padding: 6px 12px; }
+}

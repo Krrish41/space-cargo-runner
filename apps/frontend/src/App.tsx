@@ -13,11 +13,13 @@ import { PauseScreen } from './components/screens/PauseScreen';
 import { RecordsScreen } from './components/screens/RecordsScreen';
 import { ShopScreen } from './components/screens/ShopScreen';
 import { WithdrawScreen } from './components/screens/WithdrawScreen';
+import { Dock } from './dock/Dock';
 import { startSession } from './lib/session';
 import { useStore } from './store/useStore';
 import type { GameScreen } from './store/useStore';
 import { useWallet, walletOfLastVisit } from './wallet/walletStore';
 import './styles/console.css';
+import './styles/menu.css';
 
 const PhaserGame = lazy(() => import('./game/PhaserGame'));
 const WalletLayer = lazy(() => walletOfLastVisit().then(() => import('./wallet/WalletLayer')));
@@ -70,6 +72,7 @@ export default function App() {
           <PhaserGame />
         </Suspense>
       </ErrorBoundary>
+      <Dock />
 
       <div className={`console-overlay screen-${gameState.toLowerCase().replaceAll('_', '-')}`}>
         <Hud visible={inRun} />

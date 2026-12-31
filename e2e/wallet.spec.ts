@@ -177,7 +177,7 @@ test('refusing to sign leaves the pilot alone, and can be repeated', async ({ pa
   await goOnline(page);
   await connectWallet(page);
   await expect.poll(() => wallet.count('personal_sign')).toBe(1);
-  await expect(page.getByText('GUEST PILOT')).toBeVisible();
+  await expect(page.locator('.player-id-panel').getByText(/^PILOT/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Withdraw' }).click();
   await expect(page.getByText('You did not sign the link request.')).toBeVisible();

@@ -1,0 +1,55 @@
+/* The hangar lies above the canvas of the game and below everything one can press. */
+.dock {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  background: #020407;
+  pointer-events: none;
+}
+
+.dock canvas,
+.dock-plate {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.dock canvas { visibility: hidden; }
+
+.dock-plate { object-fit: cover; object-position: 50% 44%; }
+
+/* The sky behind the gate, for the still picture: a planet's edge and a few stars. */
+.dock picture::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: lighten;
+  opacity: 0.5;
+  background: radial-gradient(circle at 50% 41%, rgba(80, 170, 220, 0.5), rgba(20, 60, 110, 0.25) 9%, transparent 17%);
+}
+
+.dock-ship {
+  position: absolute;
+  object-fit: contain;
+  filter: drop-shadow(0 34px 22px rgba(0, 0, 0, 0.8));
+}
+
+.dock-dimmed .dock-plate { filter: brightness(0.38); }
+
+.dock-drawn canvas { visibility: visible; }
+
+.dock-drawn picture,
+.dock-drawn .dock-ship { visibility: hidden; }
+
+/* On the way out the game shows through, first in the gate and then everywhere. */
+.dock-leaving { background: none; }
+
+.dock-leaving:not(.dock-drawn) { animation: dock-fade 0.45s ease-in forwards; }
+
+.dock-gone { display: none; }
+
+@keyframes dock-fade {
+  to { opacity: 0; transform: scale(1.35); }
+}

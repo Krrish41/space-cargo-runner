@@ -6,22 +6,32 @@
   --text-muted: #8899b5;
   --gold: #ffd166;
   --danger: #ff3366;
-  --mono: 'Courier New', Courier, monospace;
+  --display: 'Orbitron', sans-serif;
+  --body: 'Chakra Petch', 'Segoe UI', sans-serif;
+  /* Only for addresses: it tells 0 from O and 8 from B. */
+  --mono: ui-monospace, Consolas, 'Courier New', monospace;
 
-  /* The only text sizes: small print, text, results and buttons, two for headings, and the name of the game. */
+  /* The only text sizes: small print, text, results and buttons, and two for headings. The name of the game is a sign with a size of its own. */
   --text-s: 0.875rem;
   --text-m: 1rem;
   --text-l: 1.125rem;
   --text-xl: 1.375rem;
   --text-2xl: 2rem;
-  --text-title: clamp(2.5rem, 5.5vh, 3rem);
   --radius-card: 12px;
   --radius-button: 8px;
 }
 
 * {
   box-sizing: border-box;
-  font-family: 'Orbitron', sans-serif;
+  font-family: var(--body);
+}
+
+h1,
+h2,
+button,
+button > span,
+.stat-value {
+  font-family: var(--display);
 }
 
 html,

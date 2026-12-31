@@ -38,7 +38,7 @@ function findProblems(): string[] {
     if (seen(part) && (width < 43.5 || height < 43.5)) problems.add(`small to tap, ${Math.round(width)} x ${Math.round(height)}: ${name(part)} "${part.textContent}"`);
   }
   // What sticks out of its box is cut off or lies on top of something else.
-  for (const box of document.querySelectorAll('.crt-panel, .withdraw-box, .wallet-modal, .player-id-panel, .hud-dashboard-center, .admin-header, .admin-modal')) {
+  for (const box of document.querySelectorAll('.crt-panel, .flight-board, .mission-chip, .withdraw-box, .wallet-modal, .player-id-panel, .hud-dashboard-center, .admin-header, .admin-modal')) {
     const { left, right, top, bottom } = box.getBoundingClientRect();
     if (!box.matches('.withdraw-box') && (top < 0 || bottom > innerHeight)) problems.add(`taller than the screen: ${name(box)}`);
     for (const part of box.querySelectorAll('*')) {
@@ -67,7 +67,7 @@ function findProblems(): string[] {
 
 /** Measures the page as it is now and saves its picture. The test goes on, so that one run shows everything. */
 async function look(page: Page, info: TestInfo, what: string) {
-  await page.waitForTimeout(500); // until things have faded in
+  await page.waitForTimeout(1000); // until things have faded in
   await page.screenshot({ path: info.outputPath(`${what.replaceAll(' ', '-')}.png`) });
   expect.soft(await page.evaluate(findProblems), what).toEqual([]);
   expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${what}: runs off the side`).toBeLessThanOrEqual(0);
