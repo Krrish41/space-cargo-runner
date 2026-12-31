@@ -1,4 +1,5 @@
 import { Coins, LogOut, User, Wallet } from 'lucide-react';
+import { pilotName } from '../lib/format';
 import { useStore } from '../store/useStore';
 import { sameAddress } from '../wallet/address';
 import { useWallet } from '../wallet/walletStore';
@@ -25,7 +26,7 @@ export function PlayerPanel({ onRename }: { onRename: () => void }) {
               {linked ? <>LINKED<span className="pilot-long"> PILOT</span></> : 'PILOT'}
               <span className="credits-short"> &middot; {coins} <Coins size={12} className="inline-icon" /></span>
             </span>
-            <button className="pilot-name" onClick={onRename} title="Change name">{username}</button>
+            <button className="pilot-name" onClick={onRename} title="Change name">{pilotName(username)}</button>
           </div>
           <div className="wallet-credits">
             <span className="panel-label">CREDITS</span>

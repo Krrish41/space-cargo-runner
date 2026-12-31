@@ -115,7 +115,7 @@ test('another player sees a finished run in the live feed', async ({ page, brows
   const other = await (await browser.newContext()).newPage();
   await openGame(other);
   await goOnline(other);
-  const name = await state(page, (s) => s.user.username);
+  const name = (await page.locator('.pilot-name').textContent())!;
   await flyRun(page);
   await expect(other.locator('.comms-item', { hasText: name })).toHaveCount(1);
   await expect(other.locator('.comms-item', { hasText: name })).toContainText('now');
@@ -139,7 +139,7 @@ test('another player sees a finished run on the open leaderboard without loading
   await expect(other.getByText('No runs this month yet.')).toBeVisible();
   await expect(other.locator('.season-info')).toContainText(/^\w+ season, \d+ \w+ left\./);
 
-  const name = await state(page, (s) => s.user.username);
+  const name = (await page.locator('.pilot-name').textContent())!;
   const { score } = await flyRun(page);
   // Pilots of other tests may finish a run at the same time.
   await expect(other.locator('.runner-list li', { hasText: name })).toHaveText(`${name}${score.toLocaleString('en')}`);

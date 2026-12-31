@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { HelpCircle, Medal, Palette, Rocket, Settings, Trophy, Wallet } from 'lucide-react';
-import { formatDay, formatTimeLeft, seasonName, seasonNow } from '../../lib/format';
+import { formatDay, formatTimeLeft, pilotName, seasonName, seasonNow } from '../../lib/format';
 import { storage } from '../../lib/storage';
 import { useStore } from '../../store/useStore';
 
@@ -87,7 +87,7 @@ function FlightBoard() {
           </h2>
           <ol className="top-flights">
             {top.map((pilot) => (
-              <li key={pilot.id}><span>{pilot.username}</span> <strong className="stat-value">{pilot.highScore.toLocaleString('en')}</strong></li>
+              <li key={pilot.id}><span>{pilotName(pilot.username)}</span> <strong className="stat-value">{pilot.highScore.toLocaleString('en')}</strong></li>
             ))}
           </ol>
         </>
@@ -100,7 +100,7 @@ function FlightBoard() {
       {landed.length > 0 && <h2 className="landed">Just landed</h2>}
       {landed.map((run) => (
         <p key={`${run.id}-${run.at}`} className="comms-item fade-in-ticker">
-          <strong>{run.username}</strong>
+          <strong>{pilotName(run.username)}</strong>
           <span className="comms-score">{run.highScore.toLocaleString('en')}</span>
           <span className="comms-time">{ago(run.at!, now)}</span>
         </p>

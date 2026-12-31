@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { LeaderboardPeriod } from 'shared';
-import { formatDay, formatTimeLeft, seasonName, seasonNow } from '../../lib/format';
+import { formatDay, formatTimeLeft, pilotName, seasonName, seasonNow } from '../../lib/format';
 import { loadLeaderboard } from '../../lib/session';
 import { useStore } from '../../store/useStore';
 import { Panel } from './Panel';
@@ -51,7 +51,7 @@ function SeasonInfo() {
   return (
     <p className="season-info">
       {seasonName(id)} season, {formatTimeLeft(secondsLeft)} left.
-      {winner && <> Last winner: <strong>{winner.username}</strong> with {winner.highScore.toLocaleString('en')}.</>}
+      {winner && <> Last winner: <strong>{pilotName(winner.username)}</strong> with {winner.highScore.toLocaleString('en')}.</>}
     </p>
   );
 }
@@ -82,7 +82,7 @@ function Runners({ empty }: { empty: string }) {
         return (
           // With the score in its key, a row that has just changed fades in.
           <li key={`${runner.id} ${runner.highScore}`} className={`fade-in-ticker ${own ? 'own' : ''}`}>
-            <span>{runner.username}{own && ' (You)'}</span>
+            <span>{pilotName(runner.username)}{own && ' (You)'}</span>
             <span className="stat-value">{runner.highScore.toLocaleString('en')}</span>
           </li>
         );

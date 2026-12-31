@@ -24,6 +24,7 @@
 ### Easier to read
 
 - No text is smaller than 14 px any more, and scores, credits and amounts have at least 18 px. Every button is large enough for a thumb.
+- Guests have short names such as "Guest 5646" instead of "guest_1787981655646".
 - The address of the token stands in one line, in a font that tells 0 from O, with a button that copies it.
 
 ## 31 December 2026

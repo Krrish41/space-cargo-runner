@@ -26,3 +26,7 @@ export function formatTime(seconds: number): string {
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${pad(Math.floor(seconds / 60))}:${pad(Math.floor(seconds % 60))}`;
 }
+
+/** The server names a new pilot guest_1f0a22bc, and once used 13 digits. Shown as "Guest 22bc". A name that somebody chose stays as it is. */
+export const pilotName = (username: string): string =>
+  /^guest_([0-9a-f]{8}|\d{13})$/.test(username) ? `Guest ${username.slice(-4)}` : username;
