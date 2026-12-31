@@ -3,11 +3,11 @@
 The game is a static site on GitHub Pages. A backend on Render keeps pilots, runs, the leaderboard, and token withdrawals. The game works without the backend and catches up when it answers.
 
 ```text
-React cockpit UI  <-->  Zustand store  <-->  Phaser scene
+React screens     <-->  Zustand store  <-->  Phaser scene
                             |
                        lib/session.ts          one file talks to the server
                             |
-              REST (runs, upgrades, ...) + Socket.io (live feed)
+              REST (runs, upgrades, ...) + Socket.io (live feed, live board)
                             |
                      Express backend  -->  Prisma  -->  Neon PostgreSQL
 ```
@@ -17,12 +17,14 @@ React cockpit UI  <-->  Zustand store  <-->  Phaser scene
 | Folder or file | Job |
 | :--- | :--- |
 | `App.tsx` | Chooses the screen, handles Escape, loads the game and the wallet when needed |
+| `dock/` | The hangar behind the start page, and the launch out of it |
 | `components/` | HUD, player panel, and one file per screen in `components/screens` |
 | `packages/shared/src/sim.ts` | The rules of a run: movement, spawning, collisions, fuel, power-ups |
 | `game/scenes/MainScene.ts` | Plays `sim.ts`, draws it, and records the steering |
 | `store/useStore.ts` | State shared by the game and the UI |
 | `lib/session.ts` | Sign-in, retries, sending runs, upgrades, wallet link |
 | `lib/runQueue.ts` | Finished runs that the server has not confirmed yet |
+| `lib/savedBoards.ts` | The last leaderboards, shown until the server answers |
 | `lib/pilotKey.ts`, `lib/tickets.ts` | The secret key of this browser, and the tickets for the next runs |
 | `sw.js` | Offline cache |
 | `wallet/` | wagmi and viem, only downloaded when somebody uses a wallet |
@@ -35,9 +37,20 @@ Rules that keep it fast:
 - **The scene writes to the store at most 10 times a second**, and each HUD part listens to its own value.
 - **Sprites and floating texts are reused** instead of created again.
 - **Nothing blurs or repaints the running game.** Bars move with `transform`, glows fade with `opacity`.
-- **The whole scene uses one texture.** `Preloader.ts` puts the 256 px WebP files from `src/assets` and the simple shapes on it. It has room for 12 pictures; a 13th needs a larger `CELL` grid. With several textures, Phaser builds another graphics program for every number of them it meets, and each one stopped the game for 30 to 80 ms.
+- **Everything that moves is on one texture.** `Preloader.ts` puts the 256 px WebP files from `src/assets` and the simple shapes on it. It has room for 12 pictures; a 13th needs a larger `CELL` grid. Only the sky behind them is a second one. With several textures, Phaser builds another graphics program for every number of them it meets, and each one stopped the game for 30 to 80 ms.
 - **What a run needs is prepared before it starts:** the graphics program of the hit flash while loading, and the sound device on the first tap.
 - **A service worker keeps the game files.** A second visit starts from the cache, also without a connection. Wallet and admin code are not cached. The page itself always comes from the network if there is one, so a release is visible on the next visit.
+
+## The hangar
+
+The start page and the ship hangar stand in front of one scene. `dock/` draws it with WebGL, without a library: two pictures (the hangar and the ship), and a shader that adds what moves, which is lamps, wet floor, engine and the neon name.
+
+- **The page says where things belong.** An element with `data-dock="ship"` or `data-dock="title"` keeps the place free, and the scene draws the ship or the name there. The heading stays in the page as text, for screen readers.
+- **Below it lie the same pictures as plain images.** They are visible until the scene is ready, and stay if the browser has no WebGL or no graphics chip, or if the scene is too slow even at a third of its resolution.
+- **The launch is only a picture.** The run starts at once behind it and shows itself when the ship has left the gate. The scene then stops drawing.
+- **With reduced motion** it is drawn once and stands still, and a run starts without the flight.
+
+The hangar and the ship were made with an image generator.
 
 ## A run
 
@@ -58,6 +71,7 @@ The free Render server sleeps when nobody plays and needs about a minute to star
 3. A finished run goes into the run queue in the browser.
 4. `session.ts` signs in, tries again after 5, 10, 20, 40, and then every 60 seconds, and sends the queue.
 5. The server uses the run id as the key of the saved run. The same run sent twice is credited once.
+6. The leaderboards from the last visit stay on the screen with their date, until fresh ones arrive. A first visit gets the all-time records that were saved when the site was built ([deployment.md](deployment.md)). A saved season is not shown once its month is over.
 
 Sound settings, achievements, skins, and completed missions are kept in the browser only.
 
@@ -65,9 +79,9 @@ Sound settings, achievements, skins, and completed missions are kept in the brow
 
 | Route | Job |
 | :--- | :--- |
-| `GET /api/health` | Is the server up |
+| `GET /api/health` | Is the server up, and with which commit |
 | `GET /api/config` | Prices and difficulty set by the admin |
-| `GET /api/leaderboard?period=weekly\|allTime` | Best scores |
+| `GET /api/leaderboard?period=season\|weekly\|allTime` | Best scores. For the season also its time left and the last winner |
 | `GET /api/feed` | Latest runs |
 | `POST /api/auth` | Return the pilot of this browser's key, or create one. Also returns tickets |
 | `POST /api/tickets` | More tickets |
@@ -82,6 +96,19 @@ Sound settings, achievements, skins, and completed missions are kept in the brow
 An upgrade request says which level it starts from. If the ship is already past it, only the answer got lost, and nothing is bought again.
 
 The Socket.io event `runFinished` tells every open game about a new run.
+
+### Seasons
+
+A season is one month in UTC. `SeasonScore` holds the best run of each pilot and month, and its index `(seasonId, score DESC, updatedAt)` is in the order of the board, so the ten best are read without looking at the rest. Whoever reached a score first stays in front.
+
+- **A run is entered in the same transaction that saves it.** A better one replaces it, a worse one changes nothing.
+- **Nothing runs when a month ends.** The next run gets the next number, so the server may sleep through the change.
+- **At its start the server fills in what is missing** for this month and the last one, from the saved runs. That also brought in the runs from before seasons existed.
+- **If the admin deletes a run,** the best of that pilot's other runs in the month takes its place. A banned pilot is not shown.
+
+An open leaderboard moves by itself: `runFinished` names the pilot, the score and the season, and the page puts the run in its place (`lib/board.ts`) without asking the server. It loads the board again after a lost connection and when a run belongs to a new season.
+
+There is one server, so the events need no Redis between several of them, and the index does what a sorted set in Redis would do.
 
 ### Trust
 
@@ -118,6 +145,6 @@ An open claim belongs to one wallet. The pilot cannot link another one before it
 
 ### Data
 
-`User` (pilot, credits, XP, high score, role, ban), `PilotKey` (browsers of a pilot), `RunTicket` (runs that may still be flown), `Ship` (upgrade levels), `GameSession` (one row per run), `RewardClaim` (withdrawals), `GameConfig` (one row of settings). See `apps/backend/prisma/schema.prisma`.
+`User` (pilot, credits, XP, high score, role, ban), `PilotKey` (browsers of a pilot), `RunTicket` (runs that may still be flown), `Ship` (upgrade levels), `GameSession` (one row per run), `SeasonScore` (best run per pilot and month), `RewardClaim` (withdrawals), `GameConfig` (one row of settings). See `apps/backend/prisma/schema.prisma`.
 
 How all of this is published: [deployment.md](deployment.md).

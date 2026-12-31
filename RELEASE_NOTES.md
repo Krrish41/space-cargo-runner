@@ -1,5 +1,30 @@
 # Space Cargo Runner: Release Notes
 
+## 1 January 2027
+
+### A new start page
+
+- The ship stands in a lit hangar. Start engine flies it through the gate, and the run begins without a break.
+- In the ship hangar, the lights of the ship take the colour of the skin you pick.
+- The start page shows the record to beat, your own best and the time left in the season. While the free server wakes up, it shows the records from your last visit with their date, not an empty box.
+
+### In a run
+
+- The engine burns, the ship lights up what is near it, and explosions have flash, ring, sparks and smoke.
+- What glows is worth collecting, what is dark is dangerous.
+- A hit no longer turns the whole screen red. If your system asks for less motion, nothing shakes or flashes.
+- After your best run the headline is "New record", or "First place this season" if nobody is in front of you.
+
+### Seasons
+
+- The leaderboard has a season, one per month. It shows how long the season still runs and who won the last one.
+- An open leaderboard moves as soon as somebody finishes a better run. Before, it had to be opened again.
+
+### Easier to read
+
+- No text is smaller than 14 px any more, and scores, credits and amounts have at least 18 px. Every button is large enough for a thumb.
+- The address of the token stands in one line, in a font that tells 0 from O, with a button that copies it.
+
 ## 31 December 2026
 
 ### Withdrawals
@@ -39,7 +64,7 @@
 
 ### For the update
 
-- `RewardClaim` has a new column, `contract`. The Render build adds it.
+- `RewardClaim` has a new column, `contract`, and `SeasonScore` is a new table. The Render build adds both. The server fills the table when it starts.
 - The address of the token contract is in the code. The variable `TOKEN_CONTRACT_ADDRESS` on the server does nothing any more.
 
 ## 29 December 2026, morning

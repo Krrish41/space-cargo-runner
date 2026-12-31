@@ -1,54 +1,48 @@
 # Space Cargo Runner
 
-**Space Cargo Runner** is a retro-futuristic arcade runner built with React, Phaser, Zustand, Socket.io, Express, Prisma, and PostgreSQL. Jump in as a guest pilot, dodge hazards, collect cargo, trigger power-ups, upgrade your ship, and chase the leaderboard.
+A space arcade game for the browser. You steer a cargo ship through asteroids, mines and debris, collect cargo, upgrade the ship and compete for the month's best score. The server flies every run again from the recorded steering, so a score cannot be typed in.
 
-**Play it live:** [https://krrish41.github.io/space-cargo-runner/](https://krrish41.github.io/space-cargo-runner/)
+**Play it:** [krrish41.github.io/space-cargo-runner](https://krrish41.github.io/space-cargo-runner/). It needs no account and runs on phones and computers.
 
-> **Note:** This repository is a standalone, smaller version of Space Cargo Runner. The backend work I did on the game during my EtherAuthority internship (database schema, leaderboard and anti-cheat services) was built in the company's environment and is not included here.
+![The start page: the ship in its hangar, with the record to beat and the button that starts the engine. The pilots are samples](docs/images/start.jpg)
 
----
+> This is a standalone, smaller version. The backend I worked on during my EtherAuthority internship was built in the company's environment and is not included here.
 
-How to play, with all hazards and power-ups: [docs/game-guide.md](docs/game-guide.md).
+## In the game
 
-## Features
+- Steering by keyboard, mouse or touch, on any screen from a small phone to a wide monitor
+- Four power-ups: shield, magnet, slow motion and double score
+- Ship upgrades, missions, achievements and ship skins
+- A leaderboard with monthly seasons that moves while you look at it, and a live feed of finished runs
+- Playable without the server: finished runs wait in the browser and are sent later
+- Optional: link a wallet and withdraw credits as SCR tokens on SecureChain
+- An admin panel for pilots, runs, withdrawals and game settings
 
-- **High-Octane Gameplay**: Fast lateral ship controls with keyboard, pointer, or touch input. Dodge asteroids, mines, and space debris.
-- **Upgrades & Economy**: Collect cargo and data caches. Upgrade your hull and fuel tank in the Shop.
-- **Power-Ups**: Trigger Shields, Magnets, Double Score multipliers, and Slow-Motion temporal shifts.
-- **Progression**: Earn achievements, complete missions, and unlock unique ship skins in the Hangar.
-- **Competitive Edge**: Real-time Leaderboard and live comms feed (when the backend is connected).
-- **Admin Mission Control**: An integrated admin panel to manage users, ban bad actors, monitor game sessions, approve large withdrawals, and tune game economy variables live.
-- **Fair Play**: The server plays every run again from the recorded steering, so made-up scores do not count.
-- **Offline**: After the first visit the game also starts without a connection.
+[How to play](docs/game-guide.md) describes every hazard and power-up.
 
----
+## Measured
 
-## Architecture & Monorepo Layout
+- <!-- replay -->Of 12,000 honest runs, flown by a test pilot in 3 browsers, the server refused 0 and gave 0 another score. Of 84,000 runs that were changed afterwards it refused 79,659 (94.8 %), and the rest can really be flown like that.<!-- /replay -->
+<!-- live --><!-- /live --><!-- leaderboard --><!-- /leaderboard -->
 
-This project uses a monorepo structure containing both the frontend client and the backend server.
+[docs/measurements.md](docs/measurements.md) says how, on which computer and when. The script writes this line itself.
 
+## How it is built
+
+```text
+apps/frontend       React, Phaser and Zustand, built with Vite
+apps/backend        Express, Socket.io and Prisma on PostgreSQL
+packages/shared     Rules of a run, used by the game and the tests
+packages/contracts  Token contract (Hardhat, OpenZeppelin)
+e2e                 Browser tests (Playwright)
+scripts/measure     The measurements above
 ```
-apps/frontend      React + Vite UI, Phaser game scene, Zustand store, Admin Panel
-apps/backend       Express + Socket.io API, Prisma persistence, PostgreSQL
-packages/shared    Rules of a run, score formula, and shared TypeScript types
-packages/contracts Reward token contract (Hardhat)
-e2e                Browser tests (Playwright)
-docs               Game guide, architecture, testing, deployment, game design, and a writeup
-.github/workflows  Tests and GitHub Pages deployment
-```
 
----
+A run is calculated in fixed steps from a seed, so the same steering gives the same run in every browser and on the server. [docs/architecture.md](docs/architecture.md) explains this, the season board, and what the server trusts.
 
-## Local Development & Setup
+## Run it
 
-### Prerequisites
-
-- Node.js 22 or newer
-- PostgreSQL, only if you run the backend
-
-### Frontend only
-
-The game is playable without a backend, so this is the quickest start:
+You need Node.js 22 or newer. The game alone starts without a backend:
 
 ```bash
 npm install
@@ -57,78 +51,22 @@ npm run dev:frontend
 
 Open `http://localhost:5190/space-cargo-runner/`.
 
-### With the backend
-
-1. Copy `apps/backend/.env.example` to `apps/backend/.env` and set `DATABASE_URL` to your PostgreSQL database.
-2. Create the tables:
-   ```bash
-   cd apps/backend
-   npx prisma db push
-   ```
-3. Back in the root folder, start the server on `http://localhost:3001`:
-   ```bash
-   npm run dev:backend
-   ```
-
-On `localhost` the frontend uses that address by itself. For another address, set `VITE_BACKEND_URL` in `apps/frontend/.env`.
-
-### Tests
+For the backend you also need PostgreSQL. Copy `apps/backend/.env.example` to `apps/backend/.env`, set `DATABASE_URL`, then:
 
 ```bash
-npm test
+npm --workspace backend exec -- prisma db push
+npm run dev:backend
 ```
 
-This needs Docker and an installed Edge or Chrome. See [docs/testing.md](docs/testing.md) for the single test suites and the ports they use.
+`npm test` runs the unit, API and browser tests. It needs Docker, and Edge or Chrome. [docs/testing.md](docs/testing.md) lists every suite, [docs/deployment.md](docs/deployment.md) how the parts are published.
 
----
+## Limits
 
-## Admin Panel
-
-The admin panel is at `#/admin`, for example `http://localhost:5190/space-cargo-runner/#/admin`.
-
-Set `ADMIN_PASSWORD` and `ADMIN_TOKEN_SECRET` in the environment of the backend, then log in with that password. Without them the panel stays closed.
-
----
-
-## Build and Deployment
-
-### Frontend (GitHub Pages)
-
-The frontend is a static Vite build, configured to deploy seamlessly to GitHub Pages.
-
-To build the frontend manually:
-```bash
-npm run build --workspace frontend
-```
-To preview the production build:
-```bash
-npm run preview:frontend
-```
-
-**GitHub Actions**: A CI/CD workflow is included in `.github/workflows/`. On every push to the `main` branch it runs all tests, builds the frontend, and deploys the `apps/frontend/dist` folder to GitHub Pages. A failing test stops the deploy.
-
-The backend, its variables, and the token contract are described in [docs/deployment.md](docs/deployment.md).
-
-### Playability without a Backend
-
-The hosted server sleeps when nobody plays and needs about a minute to wake up. You do not have to wait for it: start a run at once. Finished runs are kept in your browser and sent when the server answers. That works for 10 runs in a row; after that you fly practice runs without credits. Until then, the leaderboard shows that it cannot be loaded.
-
----
-
-## Web3 Notes (Optional)
-
-Wallet connection is optional and primarily used for withdrawing in-game credits as tokens on the SecureChain network. Guest mode is the default path and is enough to play immediately. Linking a wallet asks for a signature, which is free and sends no transaction. The first withdrawals of new pilots and large ones are checked by the admin before they are paid out.
-
-**SecureChain Network Details:**
-```
-Network Name: SecureChain Mainnet
-RPC URL: https://mainnet-rpc.scai.network
-Chain ID: 34
-Currency Symbol: SCAI
-Block Explorer: https://explorer.securechain.ai
-```
-
----
+- The free server sleeps when nobody plays and needs about a minute to wake up. Until then you see the records from your last visit. After 10 runs without contact you fly practice runs that give no credits.
+- A program that steers well can still earn credits, but only as fast as time passes. Daily limits and a check by the admin keep the damage small.
+- The hangar and the ship on the start page are pictures from an image generator, not drawn by hand.
+- Achievements, skins and settings stay in one browser.
+- The wallet part was tried with MetaMask for Chrome and for Android, not on an iPhone.
 
 ## License
 

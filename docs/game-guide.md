@@ -2,7 +2,7 @@
 
 ## Overview
 
-Space Cargo Runner is an endless arcade survival game with a neon cockpit interface. The player pilots a cargo ship through a dangerous space lane, collecting valuable cargo while managing hull integrity, fuel, speed, hazards, and temporary power-ups.
+Space Cargo Runner is an endless arcade survival game. The player pilots a cargo ship through a dangerous space lane, collecting valuable cargo while managing hull integrity, fuel, speed, hazards, and temporary power-ups.
 
 Live game:
 
@@ -14,7 +14,7 @@ The GitHub Pages build is playable as a static site. If the hosted backend is as
 
 ## Core Loop
 
-1. Start a run from the cockpit dashboard.
+1. Press Start engine. The ship flies out of the hangar into the run.
 2. Steer left and right with the arrow keys, A and D, pointer, or touch input.
 3. Collect cargo, data caches, fuel, and power-ups.
 4. Dodge asteroids, mines, and debris.
@@ -34,10 +34,10 @@ The GitHub Pages build is playable as a static site. If the hosted backend is as
 ## Hazards
 
 - **Asteroid:** Standard obstacle. A hit costs 25 hull.
-- **Mine:** Slower, and glows when you are close. A hit costs 50 fuel.
+- **Mine:** Slower. A hit costs 50 fuel.
 - **Debris:** Faster, with more sideways drift. A hit costs 12 fuel and knocks the ship off course.
 
-After a hit the ship cannot be hurt again for one second.
+After a hit the ship cannot be hurt again for one second. Hazards have no light around them. Everything with a glow is worth collecting.
 
 The game gradually increases speed and spawn pressure over time, with extra pressure spawns appearing deeper into a run.
 
@@ -62,8 +62,7 @@ Score = metres + credits x 10 + cargo x 25 + seconds survived. Every 10 points g
 
 The Game Over screen reports:
 
-- Final Score.
-- Best Score.
+- Score, and your best one. A new record or the first place of the season is the headline.
 - Distance.
 - Time Survived.
 - Cargo.
@@ -71,6 +70,12 @@ The Game Over screen reports:
 - Newly unlocked achievements, skins, and mission rewards.
 
 Credits, XP, best score, and upgrades are kept by the server. Settings, achievements, skins, and completed missions are kept in the browser.
+
+## Leaderboard
+
+Ranks shows the ten best pilots of the season, of the last 7 days, and of all time. A season is one calendar month and starts at midnight UTC on the 1st. The board says how long the season still runs and who won the last one. New scores appear while you look at it.
+
+The start page shows the three best flights of all time, your own best, and the time left in the season. While the free server wakes up, these are the records from your last visit, with their date.
 
 ## Progression
 

@@ -2,7 +2,7 @@
 
 ## Concept
 
-Space Cargo Runner is an endless space-courier survival game. The player pilots a cargo ship through an increasingly dangerous flight lane, collecting resources and power-ups while dodging hazards. The fantasy is quick, readable arcade action wrapped in a neon cockpit interface.
+Space Cargo Runner is an endless space-courier survival game. The player pilots a cargo ship through an increasingly dangerous flight lane, collecting resources and power-ups while dodging hazards. The start page is one scene: the ship stands in its hangar, and Start engine flies it through the gate into the run.
 
 ## Player Goals
 
@@ -13,7 +13,7 @@ Space Cargo Runner is an endless space-courier survival game. The player pilots 
 - Use power-ups at the right time.
 - Beat the previous best score.
 - Unlock achievements and ship skins.
-- Climb the leaderboard when the backend is online.
+- Climb the leaderboard of the month when the backend is online.
 
 ## Controls
 
@@ -24,7 +24,7 @@ Space Cargo Runner is an endless space-courier survival game. The player pilots 
 
 ## Core Loop
 
-1. Launch from the menu.
+1. Launch from the hangar.
 2. Read the HUD: hull, fuel, score, cargo, time, distance, and power-up status.
 3. Dodge hazards while collecting resources.
 4. The game gradually increases speed and spawn pressure.
@@ -67,7 +67,7 @@ The early game gives new players time to learn the lane movement. The mid-game i
 
 ## Scoring
 
-Final Score is built from:
+The score is built from:
 
 - Distance.
 - Credits collected.
@@ -93,8 +93,7 @@ The HUD prioritizes readability during fast motion:
 
 The Game Over screen is a performance recap:
 
-- Final Score.
-- Best Score.
+- Score, and the best one so far. A record or the first place of the season takes the place of "Critical failure".
 - Distance.
 - Time.
 - Cargo.
@@ -136,12 +135,14 @@ Ship skins create lightweight replay goals:
 
 The game uses:
 
-- Camera shake and flash on collision.
+- Light as a sign: what glows is worth collecting, what is dark is dangerous.
+- A launch out of the hangar, and engine flames that follow the steering.
+- Explosions with a flash, a ring, sparks and smoke, larger for a mine.
+- Camera shake and a red veil on collision. Both are left out if the system asks for less motion.
 - Floating text for pickups and hazards.
-- Particle bursts for impacts and collection.
-- WebAudio tones for cargo, fuel, power-ups, and collisions.
+- WebAudio tones for the launch, cargo, fuel, power-ups, and collisions.
 - Ambient low-frequency music toggle.
-- Animated star and dust background for motion depth.
+- A sky with nebulae, and stars and dust in front of it that move faster the nearer they are.
 
 ## Deployment Design
 

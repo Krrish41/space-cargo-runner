@@ -25,9 +25,10 @@ These belong to this project only, so it can run next to other projects.
 | 5191 | `npm run preview:frontend`, and the page that deploys the token contract |
 | 3001 | `npm run dev:backend` |
 | 5192, 3191, 8591 | Browser tests: site, backend, fake blockchain node |
+| 3192 | Backend of `npm run measure:live` |
 | 55439 | Test Postgres, container `space-cargo-runner-test-pg` |
 
-`npm run test:db` starts the container if nothing answers on 55439, and creates the databases `scr_test` and `scr_e2e_test`. To remove it: `docker rm -f space-cargo-runner-test-pg`.
+`npm run test:db` starts the container if nothing answers on 55439, and creates the databases `scr_test` and `scr_e2e_test`. The scripts in [measurements.md](measurements.md) add `scr_measure_test`. To remove it: `docker rm -f space-cargo-runner-test-pg`.
 
 The API tests empty every table first. They never read `DATABASE_URL` from your `.env`, and they refuse any database whose name does not end in `_test`.
 
@@ -35,11 +36,15 @@ The API tests empty every table first. They never read `DATABASE_URL` from your 
 
 The tests in `e2e/` use a separate build (`dist-e2e`, made with `VITE_E2E=1`). Only that build has `window.__scr`, which gives a test the running game and the store. The published site does not have it.
 
+- `dock.spec.ts`: the start page while the server sleeps, with saved, fresh, outdated and damaged records; the hangar without a graphics chip and with reduced motion; the launch and the way back.
 - `game.spec.ts`: steering, HUD, drawing, pause, resizing, crash and restart, that a run needs no new graphics programs, and that a locked ship does not look like a button.
-- `server.spec.ts`: real runs, flown by `autopilot.ts`, are accepted and credited once, also after a lost answer or a sleeping server; a new release during a run, tickets, upgrades, leaderboard, live feed, admin panel, damaged data in the browser.
+- `server.spec.ts`: real runs, flown by `autopilot.ts`, are accepted and credited once, also after a lost answer or a sleeping server; a new release during a run, tickets, upgrades, a leaderboard that moves while it is open, live feed, admin panel, damaged data in the browser.
 - `wallet.spec.ts`: linking and withdrawing with a fake wallet that signs with a real key. It copies what real ones do: MetaMask that does not know the network, the MetaMask app on Android that appears late, another account, a second wallet in the same browser, one that never answers, an iPad that says it is a Mac, a MacBook with a touch screen. Also a token contract that is missing or was replaced. No request reaches the real chain.
 - `offline.spec.ts`: a second visit without a connection.
+- `readable.spec.ts`: every screen and state on a computer, a small laptop, a phone, and a phone held sideways. No text under 14 px, no result under 17 px, nothing to tap under 44 x 44 px, nothing cut off or taller than the screen, equal heights in a row. It saves a picture of each state in `test-results`, to be looked at.
 - `mobile.spec.ts`: touch, sound, and that every button can be reached and no text runs off the screen. It does this on small phones, phones with a notch, both also held sideways, and on a tablet. The test writes the notch and the toolbar of the browser into the styles, because a computer has neither.
+
+A browser without a graphics chip, as on GitHub, gets the still pictures of the hangar. Add `?dock` to the address of the test build to have the scene drawn there anyway. That is slow, so only one test does it.
 
 ### iPhones
 
@@ -68,6 +73,7 @@ Last done, with a new wallet each time:
 | 29 December 2026 | 8.23.0 for Android, in an emulator | Link with one tap, reload, find the pilot of this wallet again, add the network, open the payment window, cancel |
 | 31 December 2026 | 13.61.1 for Chrome, on the page that deploys the contract | On a local chain: add the network, cancel, deploy, deploy again while the wallet is on another network. On SecureChain, with an empty wallet: open the payment window, cancel |
 | 31 December 2026 | 13.61.1 for Chrome, with a copy of the live contract on a local chain | Link, reload, add the network, cancel, finish five old withdrawals one after the other, make a new one |
+| 31 December 2026 | Chrome, on the live site and SecureChain | The first real withdrawal: 100 SCR, block 46305424 |
 
 Not done yet: the MetaMask app on an iPhone.
 

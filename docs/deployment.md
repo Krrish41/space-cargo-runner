@@ -13,6 +13,8 @@ The backend is usually ready a few minutes before the game, because the game wai
 
 The Pages source in the repository settings must be **GitHub Actions**. `VITE_BACKEND_URL`, the address of the backend, is set in `deploy.yml`. The address of the token contract is in `apps/frontend/src/contracts/SpaceCargoToken.ts`, and the same address is in `apps/backend/src/lib/chain.ts`.
 
+Before the build, `scripts/save-records.mjs` asks the backend for the ten best flights and puts them into the page, so that a first visitor sees records while the free server wakes up. If the backend does not answer, the page is published without them.
+
 ## Backend
 
 | Variable | Value |
@@ -24,7 +26,7 @@ The Pages source in the repository settings must be **GitHub Actions**. `VITE_BA
 | `CHAIN_ID` | 34 |
 | `RPC_URL` | `https://mainnet-rpc.scai.network` |
 
-`npm run build` runs `prisma db push`, so new tables and columns are added by the deploy. A change that would delete data stops the build; make such a change by hand.
+`npm run build` runs `prisma db push`, so new tables and columns are added by the deploy. A change that would delete data stops the build; make such a change by hand. That also holds for the way back to a commit without a table that now has rows: drop the table first, or the old version is not built. `https://space-cargo-backend.onrender.com/api/health` names the commit that is running.
 
 The admin panel is at `#/admin`, for example `https://krrish41.github.io/space-cargo-runner/#/admin`. New pilots and large withdrawals wait there under Claims. Its overview says whether withdrawals work, for which contract, and which address signs them. The log of the backend says the same when it starts.
 
