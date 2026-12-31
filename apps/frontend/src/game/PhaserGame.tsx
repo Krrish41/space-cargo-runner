@@ -27,6 +27,9 @@ export default function PhaserGame() {
       // middle of a run, for every number of textures it meets.
       render: { maxTextures: 1, mipmapFilter: 'LINEAR_MIPMAP_LINEAR' },
       scale: { mode: Phaser.Scale.NONE, ...size() },
+      // After a start and after every return to the window, the smoothing counts at most 17 ms for each of
+      // 120 frames: slow motion for seconds on a phone that draws 30 a second. MainScene has its own limit.
+      fps: { smoothStep: false },
       scene: [Preloader, MainScene],
     });
 

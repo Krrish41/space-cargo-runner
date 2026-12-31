@@ -54,7 +54,7 @@ The hangar and the ship were made with an image generator.
 
 ## A run
 
-`sim.ts` calculates a run in steps of 1/60 second. It uses no clock and no `Math.random`: the same seed, field size, ship, and steering always give the same run. The scene draws between two steps, so the picture is smooth at any frame rate.
+`sim.ts` calculates a run in steps of 1/60 second. It uses no clock and no `Math.random`: the same seed, field size, ship, and steering always give the same run. The scene draws between two steps, so the picture is smooth at any frame rate. Phaser's own smoothing of the frame times is off (`smoothStep` in `PhaserGame.tsx`), because it slows the game down on devices that draw fewer than 60 pictures a second.
 
 `fieldFor` gives every window a playing field between 480 x 640 and 1600 x 1200, with the shape of the window, and the camera scales it. So a phone has room to dodge, and a large monitor is not empty. Wider fields get more things: a simple test pilot earns about 700 credits per run on every screen from a tablet up, and about 420 on an upright phone.
 

@@ -14,6 +14,7 @@
 - What glows is worth collecting, what is dark is dangerous.
 - A hit no longer turns the whole screen red. If your system asks for less motion, nothing shakes or flashes.
 - After your best run the headline is "New record", or "First place this season" if nobody is in front of you.
+- On slow devices, a run no longer begins in slow motion. Until now, this lasted for the first 120 pictures after loading and after every return to the window.
 
 ### Seasons
 

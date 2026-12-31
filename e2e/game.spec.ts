@@ -229,6 +229,25 @@ test('a locked ship does not light up under the mouse, as if it could be picked'
   expect(await look()).toEqual(before);
 });
 
+test('a slow device plays at full speed, not in slow motion', async ({ page }) => {
+  // About ten pictures a second.
+  await page.addInitScript(() => {
+    const next = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (draw) => window.setTimeout(() => next(draw), 90);
+  });
+  await openGame(page);
+  await startQuietRun(page);
+  const speed = await page.evaluate(async () => {
+    const { sim } = window.__scr.game.scene.getScene('MainScene') as MainScene;
+    const [began, flown] = [performance.now(), sim!.elapsedMs];
+    await new Promise((done) => setTimeout(done, 2500));
+    return (sim!.elapsedMs - flown) / (performance.now() - began);
+  });
+  // Frames of more than 200 ms may slow it down, and the computers of the tests have some.
+  expect(speed).toBeGreaterThan(0.5);
+  expect(speed).toBeLessThan(1.2);
+});
+
 test('a resize during a run shows the whole field, and the next run fits the window', async ({ page }) => {
   await openGame(page);
   await startQuietRun(page);
