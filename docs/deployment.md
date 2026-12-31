@@ -7,7 +7,7 @@
 | Database | Neon PostgreSQL | The backend build applies changes in `schema.prisma` |
 | Token contract (`packages/contracts`) | SecureChain, chain 34 | By hand, see below |
 
-The game is usually published a few minutes before the backend. Runs from that time still count.
+The backend is usually ready a few minutes before the game, because the game waits for all tests. Runs from that time still count.
 
 ## Game
 
