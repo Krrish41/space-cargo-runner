@@ -18,6 +18,12 @@
 - In the admin panel, "Save changes" without a change said that the credits had changed.
 - Every admin page that cannot load has a "Try again" button.
 - 31 kinds of strange input to the admin routes ended in a server error.
+- Browsers that allow sound only after a finished touch, such as Safari on an iPhone, could stay silent for the whole visit. The sound now also comes back after a phone call.
+- On an iPad, Link wallet asked for a browser extension that does not exist there. It now leads into the MetaMask app.
+- Locked ships and upgrades that cost too much lit up under the mouse, as if they could be picked. In the admin panel, the chosen filter could not be read then.
+- On an iPhone, the admin panel zoomed in as soon as a field was tapped.
+- Holding Space to pause also pressed the button that was clicked last, so the run went on or the sound came back. Holding Escape switched between pause and play many times.
+- On slow computers, a pause could end at once when other keys were pressed at the same moment.
 
 ### Faster
 
