@@ -47,9 +47,9 @@ export function GameOverScreen() {
         <p className="notice">Saved on this device. It will be sent when the server is reachable.</p>
       )}
       {walletConnected && canWithdraw && (
-        <p className="unlock-callout">
-          <Wallet size={14} /> You can <button className="text-btn" onClick={() => setGameState('WITHDRAW')}>withdraw</button> your credits as SCR.
-        </p>
+        <button className="unlock-callout" onClick={() => setGameState('WITHDRAW')}>
+          <Wallet size={18} /> Withdraw your credits as SCR
+        </button>
       )}
       <div className="button-row">
         <button className="physical-btn" onClick={() => setGameState('MENU')}>Return to Menu</button>

@@ -63,6 +63,13 @@ function findProblems(): string[] {
   for (const icon of document.querySelectorAll('button svg')) {
     if (seen(icon) && icon.getBoundingClientRect().width < Number(icon.getAttribute('width')) - 1) problems.add(`a squeezed icon in ${name(icon.parentElement!)} "${icon.parentElement!.textContent}"`);
   }
+  // In a flex row, every piece of a sentence becomes a column of its own.
+  for (const part of document.querySelectorAll('body *')) {
+    if (!seen(part) || !getComputedStyle(part).display.includes('flex')) continue;
+    const pieces = [...part.childNodes].map((node) => (node instanceof Text ? 'text' : node.textContent!.trim() && 'element') as string);
+    const words = [...part.childNodes].map((node, i) => (node.textContent!.trim() ? pieces[i] : '')).filter(Boolean);
+    if (words.join(' ').includes('text element text')) problems.add(`a sentence in columns: ${name(part)} "${part.textContent}"`);
+  }
   for (const row of document.querySelectorAll('.button-row, .dashboard-grid, .mission-strip, .run-summary-grid, .withdraw-row, .admin-tabs, .admin-cards, .admin-search')) {
     const parts = [...row.children].filter(seen).map((part) => part.getBoundingClientRect());
     for (const { top, bottom, height } of parts) {
@@ -158,6 +165,13 @@ for (const [device, width, height] of [['a computer', 1280, 800], ['a small lapt
     await agePilot(page);
     await giveCredits(page, 500);
     await look(page, info, 'menu with a wallet');
+    await startQuietRun(page);
+    await crash(page);
+    await page.evaluate(() => window.__scr.store.setState(({ lastRun }) => ({ lastRun: { ...lastRun!, newBest: true, unlocked: ['Void Ace skin'] } })));
+    await look(page, info, 'game over with a wallet');
+    await page.getByRole('button', { name: 'Withdraw your credits' }).click();
+    await expect(page.getByText(/250 SCR/)).toBeVisible();
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Withdraw' }).click();
     await expect(page.getByText(/250 SCR/)).toBeVisible();
     await look(page, info, 'withdraw with a wallet');

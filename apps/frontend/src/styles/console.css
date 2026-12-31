@@ -333,6 +333,20 @@
   flex-shrink: 0;
 }
 
+/* The one that leads somewhere. */
+button.unlock-callout {
+  min-height: 44px;
+  font-family: var(--body);
+  font-size: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+button.unlock-callout:hover {
+  color: #fff;
+  background: rgba(255, 209, 102, 0.2);
+}
+
 .pause-panel,
 .meta-panel {
   width: min(760px, calc(100vw - 42px));
@@ -1019,20 +1033,6 @@
   vertical-align: middle;
 }
 
-.text-btn {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: none;
-  color: var(--gold);
-  font-size: inherit;
-  text-transform: none;
-  text-decoration: underline;
-}
-
-.text-btn:hover {
-  color: #fff;
-}
 
 .notice {
   margin: 0;
