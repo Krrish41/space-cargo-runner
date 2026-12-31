@@ -3,7 +3,7 @@ import { ethers } from 'ethers';
 const ABI = ['function nonces(address) view returns (uint256)', 'function hasRole(bytes32, address) view returns (bool)'];
 
 /** The token contract. The game has the same address in apps/frontend/src/contracts/SpaceCargoToken.ts. */
-export const TOKEN_CONTRACT = '0x8b0d500b43cb8044ba1c89A52321A0bF4344857c';
+export const TOKEN_CONTRACT = '0x731d200CE455F3b03deb10688Bea3B018aDe19B9';
 
 /** The blockchain cannot be asked right now. The message is for the player. */
 export class ChainError extends Error {}

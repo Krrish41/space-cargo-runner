@@ -4,8 +4,9 @@
 
 ### Withdrawals
 
-- The token contract is gone from the blockchain: SecureChain was reset to an older block in the summer. The game now says that withdrawals are not available and takes no credits. Before, it said only that something went wrong.
-- After the contract is deployed again, every approved withdrawal that was never used is signed again for the new one. The steps are in `docs/deployment.md`.
+- Withdrawals are back, with a new token contract at `0x731d200CE455F3b03deb10688Bea3B018aDe19B9`. The old one was lost when SecureChain was reset to an older block in the summer, and its tokens with it.
+- Every approved withdrawal that was never used is signed again for the new contract. Pressing the button is enough.
+- If the contract does not answer, the game says that withdrawals are not available and takes no credits. Before, it said only that something went wrong.
 - The overview of the admin panel says whether withdrawals work.
 - The contract is deployed with the wallet in the browser. Its private key no longer has to be written into a file.
 

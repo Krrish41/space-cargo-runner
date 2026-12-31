@@ -1,5 +1,5 @@
 /** The SCR token on SecureChain. The server has the same address in apps/backend/src/lib/chain.ts. */
-export const CONTRACT_ADDRESS = '0x8b0d500b43cb8044ba1c89A52321A0bF4344857c' as const;
+export const CONTRACT_ADDRESS = '0x731d200CE455F3b03deb10688Bea3B018aDe19B9' as const;
 
 // Minimal ABI for the SpaceCargoToken — only includes functions used by the frontend
 export const SPACE_CARGO_TOKEN_ABI = [
