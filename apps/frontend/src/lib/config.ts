@@ -11,3 +11,6 @@ function resolveBackendUrl(): string {
 }
 
 export const BACKEND_URL = resolveBackendUrl();
+
+/** The free server needs up to a minute to wake up. After this time nothing comes any more. */
+export const ANSWER_TIMEOUT_MS = 90_000;

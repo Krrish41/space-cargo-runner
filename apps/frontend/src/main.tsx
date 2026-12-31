@@ -5,6 +5,7 @@ import '@fontsource/orbitron/latin-700.css';
 import '@fontsource/orbitron/latin-900.css';
 import './index.css';
 import App from './App';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { loadPictures } from './game/sprites';
 
 const AdminApp = lazy(() => import('./admin/AdminApp'));
@@ -45,6 +46,8 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Root />
+    <ErrorBoundary message="Something went wrong on this page. Your saved runs are not lost.">
+      <Root />
+    </ErrorBoundary>
   </StrictMode>,
 );

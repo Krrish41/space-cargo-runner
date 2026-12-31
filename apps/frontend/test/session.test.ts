@@ -13,6 +13,7 @@ const ok = (user: unknown): Reply => ({ status: 200, body: { success: true, user
 
 let sent: PendingRun[];
 let keys: Set<string | null>;
+const PUBLIC = ['/api/config', '/api/feed'];
 
 const TICKETS = [1, 2, 3].map((seed) => ({ id: `ticket-${seed}`, seed, speedScale: 1, spawnScale: 1 }));
 
@@ -22,7 +23,7 @@ function serve(sync: Handler, auth: Handler = () => ok(pilot())) {
   keys = new Set();
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname;
-    if (init) keys.add(new Headers(init.headers).get('authorization'));
+    if (!PUBLIC.includes(path)) keys.add(new Headers(init?.headers).get('authorization'));
     const body = init?.body ? JSON.parse(String(init.body)) : {};
     let reply: Reply = { status: 200, body: { success: true, config: {}, feed: [] } };
     if (path === '/api/auth') reply = auth(path, body);
@@ -98,6 +99,20 @@ test('an action explains why it failed and changes nothing', async () => {
   vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ success: false, message: 'Not enough credits' }), { status: 400 }));
   expect(await app.session.upgradeShip('shield')).toBe('Not enough credits');
   expect(app.useStore.getState()).toMatchObject({ shieldLevel: 1, user: { coins: 1000 } });
+});
+
+test('an upgrade says which level it starts from, so that a repeat does not buy twice', async () => {
+  serve(() => ok(pilot()), () => ok({ ...pilot(1000), ship: { shieldLevel: 3, fuelLevel: 2 } }));
+  const app = await loadApp();
+  await app.session.connect();
+  const bodies: unknown[] = [];
+  vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    throw new TypeError('Failed to fetch');
+  });
+  await app.session.upgradeShip('shield');
+  await app.session.upgradeShip('fuel');
+  expect(bodies).toMatchObject([{ stat: 'shield', level: 3 }, { stat: 'fuel', level: 2 }]);
 });
 
 test('every request carries the same key, which is stored before it is sent', async () => {

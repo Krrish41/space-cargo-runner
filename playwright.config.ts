@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
+import { CONTRACT_ADDRESS } from './apps/frontend/src/contracts/SpaceCargoToken';
 import {
-  E2E_ADMIN_PASSWORD, E2E_BACKEND_PORT, E2E_BACKEND_URL, E2E_CHAIN_PORT, E2E_CONTRACT, E2E_DATABASE_URL, E2E_SITE_PORT, E2E_SITE_URL,
+  E2E_ADMIN_PASSWORD, E2E_BACKEND_PORT, E2E_BACKEND_URL, E2E_CHAIN_PORT, E2E_DATABASE_URL, E2E_SITE_PORT, E2E_SITE_URL,
 } from './scripts/test-env.mjs';
 
 // Uses the browser that is already installed: Edge on Windows, Chrome elsewhere.
@@ -44,7 +45,7 @@ export default defineConfig({
         ADMIN_TOKEN_SECRET: 'e2e-secret',
         RPC_URL: `http://127.0.0.1:${E2E_CHAIN_PORT}`,
         CHAIN_ID: '34',
-        TOKEN_CONTRACT_ADDRESS: E2E_CONTRACT,
+        TOKEN_CONTRACT_ADDRESS: CONTRACT_ADDRESS,
         // A well-known development key. It holds nothing.
         GAME_SERVER_PRIVATE_KEY: '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80',
       },

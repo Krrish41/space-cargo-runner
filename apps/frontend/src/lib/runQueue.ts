@@ -33,7 +33,7 @@ export const runQueue = {
   all(): PendingRun[] {
     const runs = storage.getJson<PendingRun[]>(KEY);
     // Runs saved by older versions have no steering log, so no server can check them.
-    return Array.isArray(runs) ? runs.filter((run) => typeof run.steering === 'string') : [];
+    return Array.isArray(runs) ? runs.filter((run) => typeof run?.steering === 'string') : [];
   },
 
   add(run: PendingRun): void {

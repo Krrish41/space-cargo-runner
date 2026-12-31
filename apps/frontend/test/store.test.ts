@@ -7,6 +7,20 @@ beforeEach(() => {
   items = installBrowser();
 });
 
+test('damaged data in the browser is ignored instead of stopping the page', async () => {
+  for (const profile of ['{"user":{}}', '{"user":{"username":"Ace","coins":"5","xp":0,"highScore":0},"shieldLevel":1,"fuelLevel":1}', 'null', '[1]', '{broken']) {
+    items.set('scr:profile', profile);
+    items.set('scr:pendingRuns', '[null,7,{"runId":"x"}]');
+    const { useStore, runQueue, play } = await loadApp();
+    expect(useStore.getState()).toMatchObject({ shieldLevel: 1, fuelLevel: 1, user: { coins: 0, xp: 0, highScore: 0 } });
+    expect(typeof useStore.getState().user.username).toBe('string');
+    expect(runQueue.all()).toEqual([]);
+    play({ distance: 100, coins: 30 });
+    expect(runQueue.all()).toHaveLength(1);
+    items.clear();
+  }
+});
+
 describe('a run', () => {
   test('starts with the upgraded hull and tank', async () => {
     const { useStore } = await loadApp();

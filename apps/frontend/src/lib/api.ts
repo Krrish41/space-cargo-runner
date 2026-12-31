@@ -1,4 +1,4 @@
-import { BACKEND_URL } from './config';
+import { ANSWER_TIMEOUT_MS, BACKEND_URL } from './config';
 import { pilotKey } from './pilotKey';
 
 export class ApiError extends Error {
@@ -30,7 +30,7 @@ export const api = <T>(path: string, body?: unknown): Promise<T> => {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${BACKEND_URL}${path}`, init);
+    res = await fetch(`${BACKEND_URL}${path}`, { ...init, signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS) });
   } catch {
     throw new ApiError("Can't reach the server", 0);
   }

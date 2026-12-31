@@ -104,6 +104,7 @@ test('another player sees a finished run in the live feed', async ({ page, brows
   await expect(other.locator('.comms-item', { hasText: name })).toContainText('now');
   await other.context().close();
 });
+
 test('upgrades cost what they say, and a refused one costs nothing', async ({ page }) => {
   await openGame(page);
   await goOnline(page);
@@ -149,6 +150,52 @@ test('every screen opens and Escape leaves it', async ({ page }) => {
   await page.getByRole('button', { name: 'Guide' }).click();
   const broken = await page.locator('.manual-sprite').evaluateAll((images) => (images as HTMLImageElement[]).filter((image) => image.naturalWidth === 0).length);
   expect(broken).toBe(0);
+});
+
+test('damaged data in the browser is replaced by what the server has', async ({ page }) => {
+  await openGame(page);
+  await goOnline(page);
+  await giveCredits(page, 200);
+  await page.evaluate(() => {
+    localStorage.setItem('scr:profile', '{"user":{},"shieldLevel":"x"}');
+    localStorage.setItem('scr:pendingRuns', '[null,{"runId":7}]');
+    localStorage.setItem('scr:tickets', '{"tickets":[null]}');
+    localStorage.setItem('selectedSkinId', 'no-such-skin');
+  });
+  await page.reload();
+  await goOnline(page);
+  await expect(page.locator('.wallet-credits')).toContainText('200');
+  await flyRun(page);
+});
+
+test('the admin panel offers a retry, and saves a pilot without changes', async ({ page }) => {
+  await openGame(page);
+  await goOnline(page);
+  const { username } = await serverPilot(page);
+  await page.goto('./#/admin');
+  await page.route(`${API}/api/admin/analytics*`, (route) => route.abort());
+  await page.getByRole('textbox', { name: 'Admin password' }).fill(E2E_ADMIN_PASSWORD);
+  await page.getByRole('button', { name: 'Access dashboard' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.unroute(`${API}/api/admin/analytics*`);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('Total pilots')).toBeVisible();
+
+  await page.route(`${API}/api/admin/config*`, (route) => route.abort());
+  await page.getByRole('button', { name: 'Config' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save config' })).toBeHidden();
+  await page.unroute(`${API}/api/admin/config*`);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('button', { name: 'Save config' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Users' }).click();
+  await page.getByRole('textbox', { name: 'Search pilots' }).fill(username);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.locator('.admin-table tbody tr')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('button', { name: 'Save changes' })).toBeHidden();
 });
 
 test('admin panel: login, wrong password, search and settings', async ({ page }) => {

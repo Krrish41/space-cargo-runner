@@ -46,7 +46,10 @@ function useAdminData<T>(load: () => Promise<T>) {
     };
   }, [load, version]);
 
-  const reload = () => setVersion((value) => value + 1);
+  const reload = () => {
+    setError('');
+    setVersion((value) => value + 1);
+  };
   const run = async (change: () => Promise<unknown>) => {
     try {
       await change();
@@ -175,9 +178,9 @@ function AdminLogin({ onAuthed }: { onAuthed: () => void }) {
 
 // ============================================================ Overview
 function OverviewTab() {
-  const { data, error } = useAdminData(adminApi.analytics);
+  const { data, error, reload } = useAdminData(adminApi.analytics);
 
-  if (error) return <ErrorBox message={error} />;
+  if (error) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return <Loading />;
 
   const cards = [
@@ -267,7 +270,7 @@ function UsersTab() {
         )}
       </div>
 
-      {error && <ErrorBox message={error} />}
+      {error && <ErrorBox message={error} onRetry={reload} />}
       {!data ? !error && <Loading /> : (
         <div className="admin-table-wrap">
           <table className="admin-table">
@@ -378,7 +381,7 @@ function EditUserModal({ user, onClose, onSaved }: { user: AdminUserRow; onClose
 function SessionsTab() {
   const [suspiciousOnly, setSuspiciousOnly] = useState(false);
   const load = useCallback(() => adminApi.sessions(suspiciousOnly), [suspiciousOnly]);
-  const { data, error, run } = useAdminData(load);
+  const { data, error, reload, run } = useAdminData(load);
   const sessions = data?.sessions ?? [];
 
   const onDelete = (id: string) => {
@@ -393,7 +396,7 @@ function SessionsTab() {
           Suspicious runs only
         </label>
       </div>
-      {error && <ErrorBox message={error} />}
+      {error && <ErrorBox message={error} onRetry={reload} />}
       {!data ? !error && <Loading /> : (
         <div className="admin-table-wrap">
           <table className="admin-table">
@@ -428,7 +431,7 @@ function SessionsTab() {
 function ClaimsTab() {
   const [status, setStatus] = useState('all');
   const load = useCallback(() => adminApi.claims(status), [status]);
-  const { data, error, run } = useAdminData(load);
+  const { data, error, reload, run } = useAdminData(load);
   const claims = data?.claims ?? [];
 
   const onReject = (claim: AdminClaimRow) => {
@@ -445,7 +448,7 @@ function ClaimsTab() {
           ))}
         </div>
       </div>
-      {error && <ErrorBox message={error} />}
+      {error && <ErrorBox message={error} onRetry={reload} />}
       {!data ? !error && <Loading /> : (
         <div className="admin-table-wrap">
           <table className="admin-table">
@@ -486,19 +489,17 @@ function ClaimsTab() {
 
 // ============================================================ Config
 function ConfigTab() {
-  const [cfg, setCfg] = useState<AdminConfig | null>(null);
+  const [edited, setCfg] = useState<AdminConfig | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
 
-  useEffect(() => {
-    adminApi.getConfig()
-      .then((r) => setCfg(r.config))
-      .catch((reason) => setError(messageOf(reason)));
-  }, []);
+  const { data, error: loadError, reload } = useAdminData(adminApi.getConfig);
+  // The settings are loaded once. What is typed here stays until it is saved.
+  const cfg = edited ?? data?.config ?? null;
 
   // Without the live values there is nothing safe to edit: saving would overwrite them with defaults.
-  if (!cfg) return error ? <ErrorBox message={error} /> : <Loading />;
+  if (!cfg) return loadError ? <ErrorBox message={loadError} onRetry={reload} /> : <Loading />;
 
   const num = (key: keyof AdminConfig) => (e: ChangeEvent<HTMLInputElement>) =>
     setCfg({ ...cfg, [key]: Number(e.target.value) });
@@ -570,6 +571,10 @@ function ConfigTab() {
 function Loading() {
   return <div className="admin-loading"><div className="admin-spinner" /></div>;
 }
-function ErrorBox({ message }: { message: string }) {
-  return <div className="admin-error block">⚠ {message}</div>;
+function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <div className="admin-error block" role="alert">
+      ⚠ {message} {onRetry && <button className="admin-btn tiny" onClick={onRetry}>Try again</button>}
+    </div>
+  );
 }

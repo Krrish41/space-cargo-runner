@@ -8,6 +8,7 @@ import { CONTRACT_ADDRESS, SPACE_CARGO_TOKEN_ABI } from '../contracts/SpaceCargo
 import { loadOpenClaim, requestReward } from '../lib/session';
 import { useStore } from '../store/useStore';
 import { explain, sendTransaction } from './access';
+import { sameAddress } from './address';
 import { queryClient, secureChain, wagmiConfig } from './config';
 
 export default function WithdrawForm() {
@@ -75,6 +76,10 @@ function Form() {
         return;
       }
       if (reward.reissued && !open) setNote(`Finishing your earlier withdrawal of ${reward.amount} credits first.`);
+      if (reward.contract && !sameAddress(reward.contract, CONTRACT_ADDRESS)) {
+        setError('The token contract has changed. Reload the page, then finish your withdrawal here. No more credits are taken.');
+        return;
+      }
       setStep('wallet');
       const claim = encodeFunctionData({
         abi: SPACE_CARGO_TOKEN_ABI,

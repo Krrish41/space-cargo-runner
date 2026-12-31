@@ -69,7 +69,14 @@ interface CachedProfile {
 }
 
 const PROFILE_KEY = 'scr:profile';
-const cached = storage.getJson<CachedProfile>(PROFILE_KEY);
+/** The profile of the last visit, or null if there is none or it is damaged. The server then sends it again. */
+function readCachedProfile(): CachedProfile | null {
+  const saved = storage.getJson<CachedProfile>(PROFILE_KEY);
+  const { username, coins, xp, highScore } = saved?.user ?? {};
+  const numbers = [coins, xp, highScore, saved?.shieldLevel, saved?.fuelLevel];
+  return typeof username === 'string' && numbers.every(Number.isFinite) ? saved : null;
+}
+const cached = readCachedProfile();
 
 const ACHIEVEMENTS: { id: string; name: string; description: string; reached: (run: RunTotals) => boolean }[] = [
   { id: 'first-haul', name: 'First Haul', description: 'Secure your first cargo crate.', reached: (run) => run.cargoCollected >= 1 },

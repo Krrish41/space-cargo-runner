@@ -234,6 +234,42 @@ test('a cancelled transaction does not take the credits twice', async ({ page })
   expect((await serverPilot(page)).coins).toBe(300);
 });
 
+test('without a working token contract nothing is sent and no credits are taken', async ({ page }) => {
+  const wallet = await installWallet(page);
+  await openGame(page);
+  await goOnline(page);
+  await connectWallet(page);
+  await expect(page.getByText('LINKED PILOT')).toBeVisible();
+  await agePilot(page);
+  await giveCredits(page, 500);
+  await page.getByRole('button', { name: 'Withdraw' }).click();
+  await page.getByRole('spinbutton').fill('200');
+
+  const message = 'Withdrawals are not available right now. Your credits stay with your pilot.';
+  await page.route(`${API}/api/rewards/sign`, (route) => route.fulfill({ status: 503, json: { success: false, message } }));
+  await page.locator('.withdraw-btn').click();
+  await expect(page.locator('.notice-error')).toHaveText(message);
+  await expect(page.locator('.credit-balance')).toContainText('500');
+  await expect(page.getByRole('spinbutton')).toHaveValue('200');
+  await page.unroute(`${API}/api/rewards/sign`);
+
+  // The server already uses a new contract, and this page still knows the old one.
+  await page.route(`${API}/api/rewards/sign`, async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), contract: wallet.other } });
+  });
+  await page.locator('.withdraw-btn').click();
+  await expect(page.locator('.notice-error')).toContainText('Reload the page');
+  expect(wallet.count('eth_sendTransaction')).toBe(0);
+  await page.unroute(`${API}/api/rewards/sign`);
+  await page.reload();
+  await expect(page.getByText('LINKED PILOT')).toBeVisible();
+  await page.getByRole('button', { name: 'Withdraw' }).click();
+  await page.getByRole('button', { name: 'Finish withdrawal' }).click();
+  await expect(page.locator('.notice-ok')).toBeVisible();
+  expect((await serverPilot(page)).coins).toBe(300);
+});
+
 test('refusing to sign leaves the pilot alone, and can be repeated', async ({ page }) => {
   const wallet = await installWallet(page);
   wallet.refuse('personal_sign');

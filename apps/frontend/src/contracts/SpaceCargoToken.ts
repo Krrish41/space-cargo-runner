@@ -1,13 +1,4 @@
-/**
- * SpaceCargoToken Contract ABI and Address
- * 
- * This file exports the contract configuration for the SCR (Space Cargo Runner) token
- * deployed on the SecureChain (SCAI) network.
- * 
- * After deploying the contract, update the CONTRACT_ADDRESS below.
- */
-
-// TODO: Update this after deploying the contract
+/** The SCR token on SecureChain. TOKEN_CONTRACT_ADDRESS on the server must be the same (docs/deployment.md). */
 export const CONTRACT_ADDRESS = '0x8b0d500b43cb8044ba1c89A52321A0bF4344857c' as const;
 
 // Minimal ABI for the SpaceCargoToken — only includes functions used by the frontend

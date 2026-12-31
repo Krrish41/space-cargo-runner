@@ -204,7 +204,11 @@ async function pilotAction(path: string, body: Record<string, unknown>): Promise
   }
 }
 
-export const upgradeShip = (stat: 'shield' | 'fuel') => pilotAction('/api/ship/upgrade', { stat });
+export const upgradeShip = (stat: 'shield' | 'fuel') => {
+  const { shieldLevel, fuelLevel } = useStore.getState();
+  // With the level, pressing again after a lost answer does not buy a second upgrade.
+  return pilotAction('/api/ship/upgrade', { stat, level: stat === 'shield' ? shieldLevel : fuelLevel });
+};
 
 export const renamePilot = (newName: string) => pilotAction('/api/user/rename', { newName });
 
@@ -236,6 +240,8 @@ interface RewardAnswer {
 export interface SignedReward extends RewardAnswer {
   review: false;
   tokenAmount: string;
+  /** The token contract the signature is for. */
+  contract?: string;
   nonce: number;
   signature: string;
 }

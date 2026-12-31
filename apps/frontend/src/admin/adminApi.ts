@@ -6,7 +6,7 @@ import type {
   AdminConfig,
 } from 'shared';
 
-import { BACKEND_URL } from '../lib/config';
+import { ANSWER_TIMEOUT_MS, BACKEND_URL } from '../lib/config';
 import { storage } from '../lib/storage';
 
 const TOKEN_KEY = 'scr_admin_token';
@@ -21,6 +21,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = adminToken.get();
   const response = await fetch(`${BACKEND_URL}/api/admin${path}`, {
     ...options,
+    signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
