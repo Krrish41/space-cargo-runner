@@ -14,7 +14,11 @@ const MINUTE = 60_000;
 export function createServer() {
   const app = express();
   const server = http.createServer(app);
-  const io = new Server(server, { cors: { origin: '*', methods: ['GET', 'POST'] } });
+  const io = new Server(server, {
+    cors: { origin: '*', methods: ['GET', 'POST'] },
+    // Browsers only listen here, so nothing large has a reason to arrive.
+    maxHttpBufferSize: 10_000,
+  });
 
   // Render puts one proxy in front of the app; without this every visitor shares one IP.
   app.set('trust proxy', 1);

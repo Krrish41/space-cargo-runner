@@ -2,10 +2,11 @@ import type { Prisma, RewardClaim } from '@prisma/client';
 import { ethers } from 'ethers';
 import { Router } from 'express';
 import { asPilot } from '../lib/auth';
-import { readClaimNonce } from '../lib/chain';
+import { readClaimNonce, tokenContract } from '../lib/chain';
 import { finishFirst, nodeLagsBehind, sameWallet, settle, openForOtherWallet } from '../lib/claims';
 import { getGameConfig } from '../lib/config';
 import type { GameConfigValues } from '../lib/config';
+import { MAX_INT } from '../lib/players';
 import { prisma } from '../lib/prisma';
 
 /**
@@ -60,11 +61,11 @@ router.post('/sign', asPilot('Could not prepare the withdrawal. Try again.', asy
   if (!Number.isSafeInteger(amount) || amount <= 0) return refuse(400, 'Missing or invalid amount');
 
   const serverKey = process.env.GAME_SERVER_PRIVATE_KEY;
-  const contractAddress = process.env.TOKEN_CONTRACT_ADDRESS;
-  if (!serverKey || !contractAddress) {
+  if (!serverKey || !process.env.TOKEN_CONTRACT_ADDRESS) {
     console.error('GAME_SERVER_PRIVATE_KEY or TOKEN_CONTRACT_ADDRESS is not set');
     return refuse(503, 'Withdrawals are not available right now');
   }
+  const contract = tokenContract();
   const config = await getGameConfig();
   if (config.maintenanceMode) return refuse(503, 'Withdrawals are paused for maintenance');
   if (pilot.banned) return refuse(403, 'This pilot is banned');
@@ -81,7 +82,7 @@ router.post('/sign', asPilot('Could not prepare the withdrawal. Try again.', asy
       name: 'SpaceCargoToken',
       version: '1',
       chainId: parseInt(process.env.CHAIN_ID || '34', 10),
-      verifyingContract: contractAddress,
+      verifyingContract: contract,
     };
     const signature = await new ethers.Wallet(serverKey).signTypedData(domain, EIP712_TYPES, { player: wallet, amount: tokenAmount, nonce });
     return { tokenAmount, signature };
@@ -98,6 +99,7 @@ router.post('/sign', asPilot('Could not prepare the withdrawal. Try again.', asy
     if (open) return { claim: open, reissued: true };
     if (amount < config.minClaimAmount) return `Minimum withdrawal is ${config.minClaimAmount} credits`;
 
+    if (amount > MAX_INT) return 'Not enough credits';
     const paid = await tx.user.updateMany({ where: { id: pilot.id, coins: { gte: amount } }, data: { coins: { decrement: amount } } });
     if (paid.count === 0) return 'Not enough credits';
     const note = await reasonForReview(tx, pilot, amount, config);
@@ -119,16 +121,16 @@ router.post('/sign', asPilot('Could not prepare the withdrawal. Try again.', asy
   const signed = await sign(claim.tokenAmount || tokensFor(claim.amount));
   const released = await prisma.rewardClaim.updateMany({
     where: { id: claim.id, status: 'approved', claimed: false, OR: [{ signature: '' }, { walletAddress: sameWallet(wallet) }] },
-    data: { tokenAmount: signed.tokenAmount, signature: signed.signature, signedAt: new Date(), nonce, walletAddress: wallet },
+    data: { tokenAmount: signed.tokenAmount, signature: signed.signature, contract, signedAt: new Date(), nonce, walletAddress: wallet },
   });
   if (released.count === 0) return refuse(409, 'This withdrawal has just changed. Try again.');
-  res.json({ success: true, review: false, amount: claim.amount, nonce, walletAddress: wallet, remainingCoins, reissued, ...signed });
+  res.json({ success: true, review: false, amount: claim.amount, contract, nonce, walletAddress: wallet, remainingCoins, reissued, ...signed });
 }));
 
 /** GET /api/rewards/open -> the withdrawal that is not finished yet, or null, and the credits: a rejected one gives them back. */
 router.get('/open', asPilot('Failed to load the withdrawal', async (_req, res, pilot) => {
   let claim = await openClaimOf(prisma, pilot.id);
-  if (claim?.signature) {
+  if (claim?.signature && claim.contract === tokenContract()) {
     // Signed, so it may have been used in the meantime. If the node does not answer, show it as it is.
     const { id, walletAddress, nonce } = claim;
     const next = await readClaimNonce(walletAddress).catch(() => nonce);

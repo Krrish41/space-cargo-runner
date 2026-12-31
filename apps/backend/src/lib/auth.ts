@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import type { Request, Response } from 'express';
+import { ChainError } from './chain';
 import type { UserWithShip } from './players';
 import { prisma } from './prisma';
 
@@ -35,6 +36,10 @@ export function asPilot(failure: string, handler: PilotHandler) {
       }
       await handler(req, res, pilot);
     } catch (error) {
+      if (error instanceof ChainError) {
+        res.status(503).json({ success: false, message: error.message });
+        return;
+      }
       console.error(`${req.method} ${req.path} failed:`, error);
       if (!res.headersSent) res.status(500).json({ success: false, message: failure });
     }

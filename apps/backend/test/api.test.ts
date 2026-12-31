@@ -25,6 +25,8 @@ if (!databaseName.endsWith('_test')) {
 // A stand-in for the blockchain node that answers nonces(address).
 let chainNonce = 0;
 let chainUp = true;
+/** False as if nobody had deployed the contract: the node then answers with nothing. */
+let contractThere = true;
 const rpc = http.createServer((req, res) => {
   let body = '';
   req.on('data', (part) => (body += part));
@@ -36,7 +38,7 @@ const rpc = http.createServer((req, res) => {
     const answer = (call: { id: number; method: string }) => ({
       jsonrpc: '2.0',
       id: call.id,
-      result: call.method === 'eth_chainId' ? '0x22' : ethers.zeroPadValue(ethers.toBeHex(chainNonce), 32),
+      result: call.method === 'eth_chainId' ? '0x22' : !contractThere ? '0x' : ethers.zeroPadValue(ethers.toBeHex(chainNonce), 32),
     });
     const parsed = JSON.parse(body);
     res.setHeader('content-type', 'application/json');
@@ -88,6 +90,8 @@ beforeEach(async () => {
   await updateGameConfig({ maintenanceMode: false });
   chainNonce = 0;
   chainUp = true;
+  contractThere = true;
+  process.env.TOKEN_CONTRACT_ADDRESS = contract;
   ip += 1; // each test gets its own rate-limit bucket
 });
 
@@ -397,6 +401,8 @@ test('rename checks the name', async () => {
   const [a, b] = [await newPilot(), await newPilot()];
   assert.equal((await post('/user/rename', { newName: '  Ace   One ' }, a.key)).body.user.username, 'Ace One');
   assert.equal((await post('/user/rename', { newName: 'ACE ONE' }, b.key)).body.message, 'Name already taken');
+  assert.equal((await post('/user/rename', { newName: 'Jos\u00e9' }, a.key)).status, 200);
+  assert.equal((await post('/user/rename', { newName: 'Jose\u0301' }, b.key)).body.message, 'Name already taken', 'the same name, written in another way');
   for (const newName of ['ab', '     ', '<b>hi</b>', 'x'.repeat(21), 42]) {
     assert.equal((await post('/user/rename', { newName }, b.key)).status, 400);
   }
@@ -405,11 +411,14 @@ test('rename checks the name', async () => {
 test('upgrades cost credits and cannot be bought twice with the same credits', async () => {
   const pilot = await newPilot();
   assert.equal((await post('/ship/upgrade', { stat: 'shield' }, pilot.key)).body.message, 'Not enough credits');
-  await setCoins(pilot, 160);
-  const clicks = await Promise.all([1, 2, 3].map(() => post('/ship/upgrade', { stat: 'shield' }, pilot.key)));
-  assert.equal(clicks.filter((res) => res.status === 200).length, 1);
-  const { coins, ship } = await stored(pilot);
-  assert.deepEqual([coins, ship?.shieldLevel], [10, 2]);
+  // Several rounds, because the requests do not always meet in the database.
+  for (let level = 1; level <= 6; level += 1) {
+    await setCoins(pilot, level * 150 + 10);
+    const clicks = await Promise.all(Array.from({ length: 6 }, () => post('/ship/upgrade', { stat: 'shield' }, pilot.key)));
+    assert.equal(clicks.filter((res) => res.status === 200).length, 1);
+    const { coins, ship } = await stored(pilot);
+    assert.deepEqual([coins, ship?.shieldLevel], [10, level + 1]);
+  }
 });
 
 test('a wallet can only be linked by its owner', async () => {
@@ -463,9 +472,9 @@ test('withdrawals at the same moment take credits once, and failures take none',
   await setCoins(pilot, 1000);
 
   chainUp = false;
-  assert.equal((await post('/rewards/sign', { amount: 200 }, pilot.key)).status, 500);
+  assert.equal((await post('/rewards/sign', { amount: 200 }, pilot.key)).status, 503);
   chainUp = true;
-  for (const amount of [50, 150.5, 5000, -200, '200']) assert.equal((await post('/rewards/sign', { amount }, pilot.key)).status, 400);
+  for (const amount of [50, 150.5, 5000, 3e9, -200, '200']) assert.equal((await post('/rewards/sign', { amount }, pilot.key)).status, 400);
   assert.equal((await stored(pilot)).coins, 1000);
 
   await Promise.all([1, 2, 3, 4].map(() => post('/rewards/sign', { amount: 200 }, pilot.key)));
@@ -615,7 +624,7 @@ test('a signature from before the review existed cannot pay out twice', async ()
   const pilot = await oldPilot();
   const { wallet } = await linkWallet(pilot);
   const refunded = () => prisma.rewardClaim.create({
-    data: { userId: pilot.id, walletAddress: wallet.address, amount: 300, nonce: chainNonce, signature: '0xold', status: 'rejected' },
+    data: { userId: pilot.id, walletAddress: wallet.address, amount: 300, nonce: chainNonce, signature: '0xold', contract, status: 'rejected' },
   });
 
   // Still usable: it becomes the open claim again, and costs its credits again.
@@ -633,6 +642,98 @@ test('a signature from before the review existed cannot pay out twice', async ()
   const next = await post('/rewards/sign', { amount: 100 }, pilot.key);
   assert.deepEqual([next.body.amount, next.body.remainingCoins], [100, 300]);
 });
+
+test('without a contract at the address no credits are taken, and the player is told', async () => {
+  const pilot = await oldPilot();
+  await linkWallet(pilot);
+  await setCoins(pilot, 1000);
+  contractThere = false;
+  const answer = await post('/rewards/sign', { amount: 200 }, pilot.key);
+  assert.equal(answer.status, 503);
+  assert.match(answer.body.message, /not available right now/);
+  assert.equal((await stored(pilot)).coins, 1000);
+  assert.equal(await prisma.rewardClaim.count(), 0);
+});
+
+test('the start of the server says whether withdrawals work, and never shows the key', async () => {
+  const { describeWithdrawals } = await import('../src/lib/chain');
+  assert.match(await describeWithdrawals(), /does not accept the signer/);
+  chainNonce = 1; // the fake node answers every question with this number, so this is a yes
+  assert.equal(await describeWithdrawals(), `Withdrawals are on. The contract ${contract} accepts the signer ${signer.address}.`);
+  contractThere = false;
+  const lost = await describeWithdrawals();
+  assert.match(lost, /do not work right now/);
+  assert.ok(lost.includes(signer.address) && !lost.includes(signer.privateKey.slice(2)));
+});
+
+test('after the contract was deployed again, every unfinished withdrawal is paid once more', async () => {
+  const pilot = await oldPilot();
+  const { wallet } = await linkWallet(pilot);
+  // Signed for a contract that is gone. Their numbers start at 0, like those of the new contract.
+  for (const [nonce, amount] of [[0, 100], [1, 198], [2, 1000]]) {
+    const createdAt = new Date(Date.now() - (40 - nonce) * 86_400_000);
+    await prisma.rewardClaim.create({ data: { userId: pilot.id, walletAddress: wallet.address, amount, nonce, signature: '0xold', createdAt } });
+  }
+  const paid = [];
+  for (; chainNonce < 3; chainNonce += 1) {
+    const { status, body } = await post('/rewards/sign', { amount: 100 }, pilot.key);
+    assert.equal(status, 200, body.message);
+    assert.deepEqual([body.nonce, body.reissued, body.contract], [chainNonce, true, contract]);
+    paid.push(body.amount);
+  }
+  assert.deepEqual(paid.sort((a, b) => a - b), [100, 198, 1000]);
+  assert.equal((await get('/rewards/open', pilot.key)).body.claim, null);
+
+  // And the next change of contract: what was finished stays finished, what was not is signed for the new one.
+  await setCoins(pilot, 500);
+  const open = await post('/rewards/sign', { amount: 200 }, pilot.key);
+  const next = ethers.Wallet.createRandom().address;
+  process.env.TOKEN_CONTRACT_ADDRESS = next.toLowerCase();
+  chainNonce = 0;
+  const again = await post('/rewards/sign', { amount: 200 }, pilot.key);
+  assert.deepEqual([again.body.amount, again.body.nonce, again.body.contract, again.body.remainingCoins], [200, 0, next, 300]);
+  assert.notEqual(again.body.signature, open.body.signature);
+});
+
+test('an upgrade whose answer got lost is not bought a second time', async () => {
+  const pilot = await newPilot();
+  await setCoins(pilot, 1000);
+  const ask = () => post('/ship/upgrade', { stat: 'shield', level: 1 }, pilot.key);
+  assert.deepEqual([(await ask()).body.user.coins, (await ask()).body.user.coins], [850, 850]);
+  const { coins, ship } = await stored(pilot);
+  assert.deepEqual([coins, ship?.shieldLevel], [850, 2]);
+  assert.equal((await post('/ship/upgrade', { stat: 'shield', level: 2 }, pilot.key)).body.user.coins, 550);
+});
+
+test('the admin routes answer strange input without a server error', async () => {
+  const admin = await adminHeaders();
+  const pilot = await newPilot();
+  await setCoins(pilot, 70);
+  const patch = (body: unknown) => call('PATCH', `/admin/users/${pilot.id}`, body, admin);
+  assert.equal((await patch({ coins: 1e20 })).body.user.coins, 2_147_483_647);
+  assert.equal((await patch({ coins: 5, coinsBefore: 1e20 })).status, 200);
+  assert.equal((await patch({ coins: 6, coinsBefore: 1e9 })).status, 409);
+  for (const coins of [null, '', [], true, 'x']) assert.equal((await patch({ coins })).body.user.coins, 5, 'nothing but a number changes the credits');
+  for (const path of ['/admin/users?skip=1e30', `/admin/users?skip=${'9'.repeat(30)}`, '/admin/users?q=%00', '/admin/claims?status=%00', `/admin/sessions?skip=${'9'.repeat(30)}`]) {
+    assert.equal((await get(path, admin)).status, 200, path);
+  }
+  for (const id of ['nope', '%00', crypto.randomUUID()]) {
+    const calls = [call('PATCH', `/admin/users/${id}`, { coins: 1 }, admin), post(`/admin/users/${id}/ban`, {}, admin), call('DELETE', `/admin/users/${id}`, undefined, admin),
+      call('DELETE', `/admin/sessions/${id}`, undefined, admin), post(`/admin/claims/${id}/moderate`, { status: 'approved' }, admin)];
+    assert.deepEqual((await Promise.all(calls)).map((res) => res.status), [404, 404, 404, 404, 404], id);
+  }
+});
+
+test('the overview counts pilots and runs by day', async () => {
+  const [one, two] = [await newPilot(), await newPilot()];
+  const add = (pilot: Pilot, daysAgo: number) => prisma.gameSession.create({ data: { userId: pilot.id, createdAt: new Date(Date.now() - daysAgo * 86_400_000) } });
+  for (const [pilot, daysAgo] of [[one, 0], [one, 0], [one, 3], [two, 3], [two, 30]] as const) await add(pilot, daysAgo);
+  const { body } = await get('/admin/analytics', await adminHeaders());
+  assert.deepEqual([body.totalSessions, body.runsToday, body.activeUsersToday, body.activeUsers7d], [5, 2, 1, 2]);
+  assert.deepEqual(body.runsByDay.map((day: { count: number }) => day.count), [0, 0, 0, 2, 0, 0, 2]);
+  assert.deepEqual([body.runsByDay[6].date, body.signupsByDay[6].count], [new Date().toISOString().slice(0, 10), 2]);
+});
+
 test('admin routes need a valid token, and settings are kept inside safe limits', async () => {
   for (const path of ['/admin/users', '/admin/analytics', '/admin/config']) assert.equal((await get(path)).status, 401);
   assert.equal((await get('/admin/users', { authorization: 'Bearer a.b' })).status, 401);

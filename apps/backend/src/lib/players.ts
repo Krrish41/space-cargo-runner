@@ -26,6 +26,9 @@ export function toOwnProfile(user: UserWithShip) {
   };
 }
 
+/** The largest number that fits into the whole-number columns of the database. */
+export const MAX_INT = 2_147_483_647;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isUuid(value: unknown): value is string {
@@ -35,6 +38,7 @@ export function isUuid(value: unknown): value is string {
 /** Letters, digits, spaces and . _ - (3 to 20 characters). Returns null if not allowed. */
 export function cleanUsername(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  const name = value.trim().replace(/\s+/g, ' ');
+  // The same letter can be written in two ways. Without this, two pilots could have names that look the same.
+  const name = value.normalize('NFC').trim().replace(/\s+/g, ' ');
   return /^[\p{L}\p{M}\p{N} ._-]{3,20}$/u.test(name) ? name : null;
 }

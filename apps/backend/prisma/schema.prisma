@@ -100,6 +100,8 @@ model RewardClaim {
   amount        Int
   nonce         Int
   signature     String
+  // The token contract this signature is for. A signature for another one is worthless.
+  contract      String   @default("")
   // Fixed when the withdrawal is made, so a new rate does not change it.
   tokenAmount   String   @default("")
   signedAt      DateTime?

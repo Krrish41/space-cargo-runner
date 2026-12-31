@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { Request, Response, Router } from 'express';
 import { isAdminConfigured, issueToken, requireAdmin, verifyAdminPassword } from '../lib/adminAuth';
 import { getGameConfig, updateGameConfig } from '../lib/config';
-import { cleanUsername } from '../lib/players';
+import { cleanUsername, isUuid, MAX_INT } from '../lib/players';
 import { prisma } from '../lib/prisma';
 
 const router = Router();
@@ -11,8 +11,14 @@ const DAY_MS = 1000 * 60 * 60 * 24;
 
 const pageOf = (req: Request, max: number) => ({
   take: Math.min(max, Math.max(1, parseInt(String(req.query.take), 10) || 50)),
-  skip: Math.max(0, parseInt(String(req.query.skip), 10) || 0),
+  skip: Math.min(MAX_INT, Math.max(0, parseInt(String(req.query.skip), 10) || 0)),
 });
+
+const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+/** Fits it into a whole-number column of the database. */
+const whole = (value: number) => Math.min(MAX_INT, Math.max(0, Math.floor(value)));
+
+const isMissing = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025';
 
 // ---- Anti-cheat heuristic ------------------------------------------------
 // Flags runs whose numbers the game cannot produce. Every new run is played again by
@@ -55,9 +61,19 @@ router.get('/session', requireAdmin, (_req: Request, res: Response): void => {
 // Everything below requires a valid admin token.
 router.use(requireAdmin);
 
+router.param('id', (_req, res, next, id) => {
+  if (isUuid(id)) next();
+  else res.status(404).json({ error: 'Not found' });
+});
+
 // =========================================================================
 // Analytics / overview
 // =========================================================================
+
+interface DayCount {
+  date: string;
+  count: number;
+}
 
 router.get('/analytics', async (_req: Request, res: Response): Promise<void> => {
   try {
@@ -69,54 +85,49 @@ router.get('/analytics', async (_req: Request, res: Response): Promise<void> => 
       totalUsers,
       totalSessions,
       runsToday,
-      activeToday,
-      active7d,
+      [active],
       coinAgg,
       earnedAgg,
       claimAgg,
       pendingClaims,
       topUser,
-      recentSignups,
-      recentSessions,
+      signups,
+      runs,
     ] = await Promise.all([
       prisma.user.count(),
       prisma.gameSession.count(),
       prisma.gameSession.count({ where: { createdAt: { gte: since1d } } }),
-      prisma.gameSession.groupBy({ by: ['userId'], where: { createdAt: { gte: since1d } } }),
-      prisma.gameSession.groupBy({ by: ['userId'], where: { createdAt: { gte: since7d } } }),
+      prisma.$queryRaw<{ today: number; week: number }[]>`
+        SELECT count(DISTINCT "userId") FILTER (WHERE "createdAt" >= ${since1d})::int AS "today", count(DISTINCT "userId")::int AS "week"
+        FROM "GameSession" WHERE "createdAt" >= ${since7d}`,
       prisma.user.aggregate({ _sum: { coins: true } }),
       prisma.gameSession.aggregate({ _sum: { coinsEarned: true } }),
       prisma.rewardClaim.aggregate({ _sum: { amount: true }, where: { status: { not: 'rejected' } } }),
       prisma.rewardClaim.count({ where: { status: 'pending' } }),
       prisma.user.findFirst({ orderBy: { highScore: 'desc' }, select: { highScore: true } }),
-      prisma.user.findMany({ where: { createdAt: { gte: since7d } }, select: { createdAt: true } }),
-      prisma.gameSession.findMany({ where: { createdAt: { gte: since7d } }, select: { createdAt: true } }),
+      prisma.$queryRaw<DayCount[]>`SELECT to_char("createdAt", 'YYYY-MM-DD') AS "date", count(*)::int AS "count" FROM "User" WHERE "createdAt" >= ${since7d} GROUP BY 1`,
+      prisma.$queryRaw<DayCount[]>`SELECT to_char("createdAt", 'YYYY-MM-DD') AS "date", count(*)::int AS "count" FROM "GameSession" WHERE "createdAt" >= ${since7d} GROUP BY 1`,
     ]);
 
-    const byDay = (rows: { createdAt: Date }[]) => {
-      const days = new Map<string, number>();
-      for (let i = 6; i >= 0; i--) days.set(new Date(now - i * DAY_MS).toISOString().slice(0, 10), 0);
-      for (const row of rows) {
-        const day = row.createdAt.toISOString().slice(0, 10);
-        const count = days.get(day);
-        if (count !== undefined) days.set(day, count + 1);
-      }
-      return Array.from(days, ([date, count]) => ({ date, count }));
-    };
+    /** The last seven days, also those on which nothing happened. */
+    const byDay = (rows: DayCount[]): DayCount[] => Array.from({ length: 7 }, (_, i) => {
+      const date = new Date(now - (6 - i) * DAY_MS).toISOString().slice(0, 10);
+      return { date, count: rows.find((row) => row.date === date)?.count ?? 0 };
+    });
 
     res.json({
       totalUsers,
       totalSessions,
-      activeUsersToday: activeToday.length,
-      activeUsers7d: active7d.length,
+      activeUsersToday: active.today,
+      activeUsers7d: active.week,
       runsToday,
       coinsInCirculation: coinAgg._sum.coins || 0,
       coinsEarnedAllTime: earnedAgg._sum.coinsEarned || 0,
       tokensClaimedAllTime: claimAgg._sum.amount || 0,
       pendingClaims,
       topScore: topUser?.highScore || 0,
-      signupsByDay: byDay(recentSignups),
-      runsByDay: byDay(recentSessions),
+      signupsByDay: byDay(signups),
+      runsByDay: byDay(runs),
     });
   } catch (error) {
     console.error('Admin analytics error:', error);
@@ -130,7 +141,7 @@ router.get('/analytics', async (_req: Request, res: Response): Promise<void> => 
 
 router.get('/users', async (req: Request, res: Response): Promise<void> => {
   try {
-    const q = String(req.query.q ?? '').trim().toLowerCase();
+    const q = String(req.query.q ?? '').replaceAll('\0', '').trim().toLowerCase();
     const where: Prisma.UserWhereInput = q
       ? {
           OR: [
@@ -172,9 +183,9 @@ router.patch('/users/:id', async (req: Request, res: Response): Promise<void> =>
   try {
     const { coins, coinsBefore, xp, highScore, role, banned, reviewClaims, username } = req.body || {};
     const data: Prisma.UserUpdateManyMutationInput = {};
-    if (coins !== undefined && Number.isFinite(Number(coins))) data.coins = Math.max(0, Math.floor(Number(coins)));
-    if (xp !== undefined && Number.isFinite(Number(xp))) data.xp = Math.max(0, Math.floor(Number(xp)));
-    if (highScore !== undefined && Number.isFinite(Number(highScore))) data.highScore = Math.max(0, Math.floor(Number(highScore)));
+    if (isNumber(coins)) data.coins = whole(coins);
+    if (isNumber(xp)) data.xp = whole(xp);
+    if (isNumber(highScore)) data.highScore = whole(highScore);
     if (role === 'player' || role === 'admin') data.role = role;
     if (typeof banned === 'boolean') data.banned = banned;
     if (typeof reviewClaims === 'boolean') data.reviewClaims = reviewClaims;
@@ -189,8 +200,9 @@ router.patch('/users/:id', async (req: Request, res: Response): Promise<void> =>
     }
 
     const id = String(req.params.id);
-    const expected = data.coins !== undefined && Number.isInteger(coinsBefore) ? { coins: coinsBefore } : {};
-    const { count } = await prisma.user.updateMany({ where: { id, ...expected }, data });
+    const expected = data.coins !== undefined && isNumber(coinsBefore) ? { coins: whole(coinsBefore) } : {};
+    const nothingToSave = Object.keys(data).length === 0;
+    const { count } = nothingToSave ? { count: 1 } : await prisma.user.updateMany({ where: { id, ...expected }, data });
     const user = await prisma.user.findUnique({ where: { id }, include: { ship: true } });
     if (!user) {
       res.status(404).json({ error: 'Pilot not found' });
@@ -218,6 +230,10 @@ router.post('/users/:id/ban', async (req: Request, res: Response): Promise<void>
     const user = await prisma.user.update({ where: { id: String(req.params.id) }, data: { banned } });
     res.json({ success: true, banned: user.banned });
   } catch (error) {
+    if (isMissing(error)) {
+      res.status(404).json({ error: 'Pilot not found' });
+      return;
+    }
     console.error('Admin ban error:', error);
     res.status(500).json({ error: 'Failed to update ban state' });
   }
@@ -240,6 +256,10 @@ router.delete('/users/:id', async (req: Request, res: Response): Promise<void> =
     ]);
     res.json({ success: true });
   } catch (error) {
+    if (isMissing(error)) {
+      res.status(404).json({ error: 'Pilot not found' });
+      return;
+    }
     console.error('Admin delete error:', error);
     res.status(500).json({ error: 'Failed to delete user' });
   }
@@ -281,8 +301,9 @@ router.get('/sessions', async (req: Request, res: Response): Promise<void> => {
 
 router.delete('/sessions/:id', async (req: Request, res: Response): Promise<void> => {
   try {
-    await prisma.gameSession.delete({ where: { id: String(req.params.id) } });
-    res.json({ success: true });
+    const { count } = await prisma.gameSession.deleteMany({ where: { id: String(req.params.id) } });
+    if (count === 0) res.status(404).json({ error: 'Run not found' });
+    else res.json({ success: true });
   } catch (error) {
     console.error('Admin session delete error:', error);
     res.status(500).json({ error: 'Failed to delete session' });
@@ -295,9 +316,9 @@ router.delete('/sessions/:id', async (req: Request, res: Response): Promise<void
 
 router.get('/claims', async (req: Request, res: Response): Promise<void> => {
   try {
-    const status = typeof req.query.status === 'string' ? req.query.status : 'all';
+    const status = ['pending', 'approved', 'rejected'].find((known) => known === req.query.status);
     const rows = await prisma.rewardClaim.findMany({
-      where: status === 'all' ? {} : { status },
+      where: { status },
       orderBy: { createdAt: 'desc' },
       ...pageOf(req, 200),
       include: { user: { select: { username: true } } },

@@ -7,24 +7,27 @@ import { prisma } from '../lib/prisma';
 const router = Router();
 
 router.post('/upgrade', asPilot('Upgrade failed', async (req, res, pilot) => {
-  const { stat } = req.body;
-  if ((stat !== 'shield' && stat !== 'fuel') || !pilot.ship) {
+  const { stat, level: from } = req.body;
+  if (stat !== 'shield' && stat !== 'fuel') {
     res.status(400).json({ success: false, message: 'Invalid upgrade' });
     return;
   }
   const column = stat === 'shield' ? 'shieldLevel' : 'fuelLevel';
   const config = await getGameConfig();
-  const level = pilot.ship[column];
-  const cost = level * (stat === 'shield' ? config.shieldUpgradeBaseCost : config.fuelUpgradeBaseCost);
+  const baseCost = stat === 'shield' ? config.shieldUpgradeBaseCost : config.fuelUpgradeBaseCost;
 
-  // Both updates carry their condition, so two clicks at once cannot spend the same credits twice.
   const bought = await prisma.$transaction(async (tx) => {
-    const paid = await tx.user.updateMany({ where: { id: pilot.id, coins: { gte: cost } }, data: { coins: { decrement: cost } } });
-    if (paid.count === 0) return false;
-    const raised = await tx.ship.updateMany({ where: { userId: pilot.id, [column]: level }, data: { [column]: { increment: 1 } } });
-    if (raised.count === 0) throw new Error('Upgrade level changed during purchase');
+    // Two clicks at once wait for each other here, so the second one sees the new level and balance.
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${pilot.id} FOR UPDATE`;
+    const { coins, ship } = await tx.user.findUniqueOrThrow({ where: { id: pilot.id }, include: { ship: true } });
+    const level = ship?.[column] ?? 1;
+    // The browser says which level it saw. If the ship is past it, this upgrade is already bought and only the answer got lost.
+    if (Number.isInteger(from) && from < level) return true;
+    if (coins < level * baseCost) return false;
+    await tx.user.update({ where: { id: pilot.id }, data: { coins: { decrement: level * baseCost } } });
+    await tx.ship.upsert({ where: { userId: pilot.id }, create: { userId: pilot.id, [column]: level + 1 }, update: { [column]: level + 1 } });
     return true;
-  });
+  }, { maxWait: 10_000, timeout: 15_000 });
   if (!bought) {
     res.status(400).json({ success: false, message: 'Not enough credits' });
     return;
