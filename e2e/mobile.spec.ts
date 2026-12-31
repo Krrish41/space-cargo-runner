@@ -106,3 +106,34 @@ test('touch steers the ship, and the pause button works', async ({ page }) => {
   await crash(page);
   await expect(page.getByRole('button', { name: 'Play again' })).toBeVisible();
 });
+
+/** A sound device as strict as on an iPhone: it starts only inside a finished touch, and a phone call stops it. */
+function strictSound() {
+  const change = { setValueAtTime: () => undefined, exponentialRampToValueAtTime: () => undefined };
+  const node = () => ({ frequency: change, gain: change, connect: (next: unknown) => next, disconnect: () => undefined, start: () => undefined, stop: () => undefined });
+  const device = {
+    state: 'suspended',
+    currentTime: 0,
+    createOscillator: node,
+    createGain: node,
+    close: () => Promise.resolve(),
+    resume: () => {
+      if (window.event?.type !== 'touchend') return Promise.reject(new Error('Not inside a tap'));
+      device.state = 'running';
+      return Promise.resolve();
+    },
+  };
+  Object.assign(window, { device, AudioContext: function AudioContext() { return device; } });
+}
+
+test('sound starts with the first tap, and comes back after a phone call', async ({ page }) => {
+  await page.addInitScript(strictSound);
+  await openGame(page);
+  const sound = () => page.evaluate(() => Reflect.get(window, 'device').state as string);
+  await page.getByRole('button', { name: 'Start engine' }).tap();
+  await expect.poll(sound).toBe('running');
+
+  await page.evaluate(() => Object.assign(Reflect.get(window, 'device'), { state: 'interrupted' }));
+  await page.getByRole('button', { name: 'Pause' }).tap();
+  await expect.poll(sound).toBe('running');
+});

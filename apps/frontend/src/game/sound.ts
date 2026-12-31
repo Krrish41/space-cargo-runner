@@ -2,14 +2,20 @@ import { useStore } from '../store/useStore';
 
 type WebAudioWindow = Window & { webkitAudioContext?: typeof AudioContext };
 
+/** Sound may only start inside a tap or a key press. Which of these events count differs: iPhones want `touchend` or `click`. */
+const TAPS = ['pointerup', 'touchend', 'click', 'keydown'];
+
 /** Short synth tones and the engine hum. Everything is generated, so there are no sound files to load. */
 export class GameSound {
   private context?: AudioContext;
   private hum?: { oscillator: OscillatorNode; vibrato: OscillatorNode; gain: GainNode };
 
-  /** Opening the sound device blocks the page for about 0.1 s, so it happens on the first tap and not during a run. */
+  /**
+   * Opening the sound device blocks the page for about 0.1 s, so it happens on the first tap and not during a run.
+   * Later taps bring the sound back after a phone call or another app has taken it.
+   */
   constructor() {
-    for (const type of ['pointerup', 'keydown']) window.addEventListener(type, this.open, { once: true, capture: true });
+    for (const type of TAPS) window.addEventListener(type, this.open, { capture: true, passive: true });
   }
 
   private open = () => {
@@ -65,7 +71,7 @@ export class GameSound {
   }
 
   destroy(): void {
-    for (const type of ['pointerup', 'keydown']) window.removeEventListener(type, this.open, { capture: true });
+    for (const type of TAPS) window.removeEventListener(type, this.open, { capture: true });
     this.stopMusic();
     void this.context?.close();
     this.context = undefined;
@@ -77,7 +83,8 @@ export class GameSound {
       if (!Context) return undefined;
       this.context = new Context();
     }
-    if (this.context.state === 'suspended') void this.context.resume();
+    // It can also be "interrupted" on an iPhone. If the browser still refuses, the next tap asks again.
+    if (this.context.state !== 'running') this.context.resume().catch(() => undefined);
     return this.context;
   }
 }
