@@ -110,17 +110,17 @@ for (const [name, width, height, notch] of [
     });
     await expect(page.locator('.powerup-pill')).toBeVisible();
     await expect(page.locator('.hud-bar-hull')).toContainText('1100/1100');
-    const free = await page.locator('.hud-bar-text, .hud-dashboard-center, .hud-dashboard-center .stat-value, .powerup-pill strong').evaluateAll((parts, sides) =>
-      parts.every((part) => {
+    const covered = await page.locator('.hud-bar-text, .hud-dashboard-center, .hud-dashboard-center .stat-value, .powerup-pill strong').evaluateAll((parts, sides) =>
+      parts.filter((part) => {
         const { left, right, top, bottom } = part.getBoundingClientRect();
         // The HUD lets clicks through, so what lies on top of it is found with that switched off.
         const cockpit = part.closest<HTMLElement>('.hud-cockpit')!;
         cockpit.style.pointerEvents = 'auto';
         const above = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
         cockpit.style.pointerEvents = '';
-        return left >= sides.left && right <= innerWidth - sides.right && cockpit.contains(above);
-      }), notch);
-    expect(free).toBe(true);
+        return left < sides.left || right > innerWidth - sides.right || !cockpit.contains(above);
+      }).map((part) => part.textContent), notch);
+    expect(covered).toEqual([]);
 
     await page.getByRole('button', { name: 'Pause' }).tap();
     for (const button of ['Resume', 'Abort run', 'Sound', 'Music']) await reach(button);

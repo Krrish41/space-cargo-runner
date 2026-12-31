@@ -135,11 +135,13 @@ for (const [device, width, height] of [['a computer', 1280, 800], ['a phone', 36
     await look(page, info, 'ranks without the server');
   });
 
-  test('a withdrawal is readable', async ({ page }, info) => {
+  test('a withdrawal is readable', async ({ page, browserName }, info) => {
     const wallet = await installWallet(page);
     await openGame(page);
     await goOnline(page);
-    await connectWallet(page);
+    // WebKit with a touch screen passes for an iPad, where the game asks the only wallet by itself.
+    if (browserName === 'webkit' && width < 1000) await page.getByRole('button', { name: 'Link wallet' }).click();
+    else await connectWallet(page);
     await expect(page.getByText('LINKED PILOT')).toBeVisible();
     await agePilot(page);
     await giveCredits(page, 500);

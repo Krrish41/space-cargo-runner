@@ -141,7 +141,8 @@ test('another player sees a finished run on the open leaderboard without loading
 
   const name = await state(page, (s) => s.user.username);
   const { score } = await flyRun(page);
-  await expect(other.locator('.runner-list li')).toHaveText(`${name}${score.toLocaleString('en')}`);
+  // Pilots of other tests may finish a run at the same time.
+  await expect(other.locator('.runner-list li', { hasText: name })).toHaveText(`${name}${score.toLocaleString('en')}`);
   expect(loads).toBe(1);
   await other.context().close();
 });

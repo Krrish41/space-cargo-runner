@@ -172,19 +172,21 @@ test('leaving the tab pauses the run', async ({ page }) => {
   await expect.poll(() => state(page, (s) => s.gameState)).toBe('PAUSED');
 });
 
-test('the name box takes spaces and the letter P, also during a run', async ({ page }) => {
+test('the name box takes spaces and the letter P, also after a run', async ({ page }) => {
   await openGame(page);
   await goOnline(page);
   await startQuietRun(page);
+  // During a run the corner belongs to the display.
+  await expect(page.locator('.pilot-name')).toBeHidden();
+  await crash(page);
   await page.locator('.pilot-name').click();
-  await expect.poll(() => state(page, (s) => s.gameState)).toBe('PAUSED');
 
   const name = `Pip ${Date.now().toString(36)}`;
   const input = page.getByRole('textbox', { name: 'Pilot name' });
   await input.press('Control+a');
   await input.pressSequentially(name);
   await expect(input).toHaveValue(name);
-  expect(await state(page, (s) => s.gameState)).toBe('PAUSED');
+  expect(await state(page, (s) => s.gameState)).toBe('GAME_OVER');
 
   await page.getByRole('button', { name: 'Confirm' }).click();
   await expect(page.locator('.pilot-name')).toHaveText(name);

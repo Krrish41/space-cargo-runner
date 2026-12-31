@@ -995,7 +995,10 @@
 }
 
 .wallet-stage__link {
+  display: inline-flex;
+  align-items: center;
   min-width: 0;
+  min-height: 44px;
   margin: 2px 0 0;
   padding: 6px 8px;
   background: transparent;
@@ -2002,8 +2005,12 @@
     margin-top: 14px;
   }
 
+  .leaderboard-tabs {
+    gap: 6px;
+  }
+
   .leaderboard-tabs .physical-btn {
-    padding: 10px 2px !important;
+    padding: 10px 0 !important;
     font-size: var(--text-s) !important;
     white-space: nowrap;
   }
@@ -2298,7 +2305,8 @@
   }
 }
 
-@media (max-width: 380px) {
+@media (max-width: 600px) {
+  /* The icon and the seconds are enough here: the name came up at the pickup. */
   .powerup-pill span {
     display: none;
   }
