@@ -7,6 +7,7 @@ import './index.css';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { loadPictures } from './game/sprites';
+import { useStore } from './store/useStore';
 
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 
@@ -26,8 +27,9 @@ export function Root() {
   );
 }
 
-// After a new release the old chunk files are gone. Reload once to pick up the new ones.
+// After a new release the old chunk files are gone. Reload once to pick up the new ones, but never throw away a run.
 window.addEventListener('vite:preloadError', (event) => {
+  if (['PLAYING', 'PAUSED'].includes(useStore.getState().gameState)) return;
   const key = 'scr:reloadedForUpdate';
   if (Date.now() - Number(sessionStorage.getItem(key) ?? 0) < 60_000) return;
   sessionStorage.setItem(key, String(Date.now()));

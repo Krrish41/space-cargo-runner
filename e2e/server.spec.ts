@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { E2E_ADMIN_PASSWORD } from '../scripts/test-env.mjs';
-import { API, flyRun, giveCredits, goOnline, openGame, serverPilot, sleepServer, state, test } from './helpers';
+import { API, flyRun, giveCredits, goOnline, openGame, playFor, serverPilot, sleepServer, startQuietRun, state, test } from './helpers';
 
 const pendingRuns = () => localStorage.getItem('scr:pendingRuns');
 
@@ -70,6 +70,23 @@ test('a returning pilot can play without the server for as long as there are tic
   await page.reload();
   await goOnline(page);
   await expect.poll(async () => (await serverPilot(page)).highScore).toBe(run.score);
+});
+
+test('a new release does not reload the page in the middle of a run', async ({ page }) => {
+  // The server wakes up during the run. Only then does the page load the code for the live feed, whose file is gone.
+  const wakeServer = await sleepServer(page);
+  let missing = 0;
+  await page.route(/\/assets\/esm-.*\.js/, (route) => {
+    missing += 1;
+    return route.fulfill({ status: 404 });
+  });
+  await openGame(page);
+  await startQuietRun(page);
+  await wakeServer();
+  await goOnline(page);
+  await expect.poll(() => missing).toBeGreaterThan(0);
+  await playFor(page, 1000);
+  expect(await state(page, (s) => s.gameState)).toBe('PLAYING');
 });
 
 test('a run is not credited twice when the answer gets lost', async ({ page }) => {
