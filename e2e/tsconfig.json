@@ -15,6 +15,7 @@
   },
   "include": [
     "*.ts",
+    "../scripts/measure/*.ts",
     "../playwright.config.ts"
   ]
 }
