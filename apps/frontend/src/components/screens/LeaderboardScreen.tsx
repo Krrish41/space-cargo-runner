@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { LeaderboardPeriod } from 'shared';
-import { formatTimeLeft, seasonName } from '../../lib/format';
+import { formatDay, formatTimeLeft, seasonName, seasonNow } from '../../lib/format';
 import { loadLeaderboard } from '../../lib/session';
 import { useStore } from '../../store/useStore';
 import { Panel } from './Panel';
@@ -40,41 +40,42 @@ export function LeaderboardScreen() {
   );
 }
 
+/** The page knows the calendar itself, so this is there before the server has answered. */
 function SeasonInfo() {
+  const period = useStore((state) => state.leaderboardPeriod);
   const season = useStore((state) => state.season);
-  if (!season) return null;
-  const { id, secondsLeft, lastWinner } = season;
+  const [here] = useState(() => seasonNow(Date.now()));
+  if (period !== 'season') return null;
+  const { id, secondsLeft } = season ?? here;
+  const winner = season?.lastWinner;
   return (
     <p className="season-info">
       {seasonName(id)} season, {formatTimeLeft(secondsLeft)} left.
-      {lastWinner && <> Last winner: <strong>{lastWinner.username}</strong> with {lastWinner.highScore.toLocaleString()}.</>}
+      {winner && <> Last winner: <strong>{winner.username}</strong> with {winner.highScore.toLocaleString('en')}.</>}
     </p>
   );
 }
 
+const TryAgain = () => <button className="physical-btn" onClick={() => void loadLeaderboard()}>Try again</button>;
+
 function Runners({ empty }: { empty: string }) {
   const runners = useStore((state) => state.topRunners);
+  const from = useStore((state) => state.boardFrom);
   const failed = useStore((state) => state.leaderboardError);
-  const online = useStore((state) => state.connection === 'online');
   const user = useStore((state) => state.user);
 
-  if (failed) {
-    return (
+  if (!runners) {
+    return failed ? (
       <div className="leaderboard-message" role="alert">
         <p>Can't load the leaderboard.</p>
-        <button className="physical-btn" onClick={() => void loadLeaderboard()}>Try again</button>
+        <TryAgain />
       </div>
-    );
-  }
-  if (!runners) {
-    return (
-      <p className="leaderboard-message" role="status">
-        {online ? 'Loading...' : 'The server is waking up. This can take a minute.'}
-      </p>
-    );
+    ) : <p className="leaderboard-message" role="status">Getting the latest scores...</p>;
   }
   if (runners.length === 0) return <p className="leaderboard-message">{empty}</p>;
   return (
+    <>
+      {from && <div className="board-from"><p>As of {formatDay(from)}.</p>{failed && <TryAgain />}</div>}
     <ol className="runner-list">
       {runners.map((runner) => {
         const own = runner.id === user.publicId || runner.id === user.id;
@@ -82,10 +83,11 @@ function Runners({ empty }: { empty: string }) {
           // With the score in its key, a row that has just changed fades in.
           <li key={`${runner.id} ${runner.highScore}`} className={`fade-in-ticker ${own ? 'own' : ''}`}>
             <span>{runner.username}{own && ' (You)'}</span>
-            <span className="stat-value">{runner.highScore.toLocaleString()}</span>
+            <span className="stat-value">{runner.highScore.toLocaleString('en')}</span>
           </li>
         );
       })}
     </ol>
+    </>
   );
 }

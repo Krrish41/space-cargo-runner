@@ -5,6 +5,7 @@ import { api, ApiError, publicApi } from './api';
 import { BOARD_SIZE } from './board';
 import { BACKEND_URL } from './config';
 import { runQueue } from './runQueue';
+import { savedBoards } from './savedBoards';
 import { storage } from './storage';
 import { tickets } from './tickets';
 import type { Ticket } from './tickets';
@@ -85,6 +86,7 @@ async function signIn(): Promise<void> {
     storeTickets(answer.user.publicId, answer);
     void loadConfig();
     void loadFeed();
+    void loadRecords();
     void listenToFeed();
     await flushRuns();
     if (runQueue.all().length === 0) attempt = 0;
@@ -166,6 +168,16 @@ async function loadFeed(): Promise<void> {
   }
 }
 
+/** The best flights of all time, for the start page. Until they are here it shows those of the last visit. */
+async function loadRecords(): Promise<void> {
+  try {
+    const { leaderboard } = await askForBoard('allTime');
+    useStore.setState({ records: savedBoards.set('allTime', leaderboard) });
+  } catch {
+    // The page keeps showing what it has.
+  }
+}
+
 let listening = false;
 async function listenToFeed(): Promise<void> {
   if (listening) return;
@@ -182,6 +194,7 @@ async function listenToFeed(): Promise<void> {
     // Runs that were finished while the connection was gone never arrived here.
     socket.io.on('reconnect', () => {
       void loadFeed();
+      void loadRecords();
       if (boardIsOpen()) void loadLeaderboard();
     });
   } catch {
@@ -189,20 +202,34 @@ async function listenToFeed(): Promise<void> {
   }
 }
 
-/** Loads a board. The one on the screen stays there until its new version has arrived. */
+async function askForBoard(period: LeaderboardPeriod): Promise<{ leaderboard: LeaderboardEntry[]; season?: Season }> {
+  const answer = await publicApi<{ period: string; leaderboard: LeaderboardEntry[]; season?: Season }>(
+    `/api/leaderboard?period=${period}&limit=${BOARD_SIZE}`,
+  );
+  // While an update is rolled out, the old server answers with a board that nobody asked for.
+  if (answer.period !== period || !Array.isArray(answer.leaderboard)) throw new Error('The server does not know this board yet');
+  return answer;
+}
+
+/** Loads a board. Until it has arrived, the screen shows the last one that this browser has seen. */
 export async function loadLeaderboard(period: LeaderboardPeriod = useStore.getState().leaderboardPeriod): Promise<void> {
-  const other = period !== useStore.getState().leaderboardPeriod;
-  useStore.setState({ leaderboardPeriod: period, leaderboardError: false, ...(other && { topRunners: null, season: null }) });
+  const { leaderboardPeriod, topRunners } = useStore.getState();
+  const fromEarlier = () => {
+    const saved = savedBoards.get(period);
+    return { topRunners: saved?.leaderboard ?? null, boardFrom: saved?.at ?? null, season: null };
+  };
+  useStore.setState({
+    leaderboardPeriod: period,
+    leaderboardError: false,
+    ...((period !== leaderboardPeriod || !topRunners) && fromEarlier()),
+  });
   try {
-    const answer = await publicApi<{ period: string; leaderboard: LeaderboardEntry[]; season?: Season }>(
-      `/api/leaderboard?period=${period}&limit=${BOARD_SIZE}`,
-    );
-    // While an update is rolled out, the old server answers with a board that nobody asked for.
-    if (answer.period !== period) throw new Error('The server does not know this board yet');
+    const { leaderboard, season } = await askForBoard(period);
+    savedBoards.set(period, leaderboard);
     // Ignore an answer for a tab the player has already left.
-    if (useStore.getState().leaderboardPeriod === period) useStore.setState({ topRunners: answer.leaderboard, season: answer.season ?? null });
+    if (useStore.getState().leaderboardPeriod === period) useStore.setState({ topRunners: leaderboard, boardFrom: null, season: season ?? null });
   } catch {
-    if (useStore.getState().leaderboardPeriod === period) useStore.setState({ topRunners: null, season: null, leaderboardError: true });
+    if (useStore.getState().leaderboardPeriod === period) useStore.setState({ ...fromEarlier(), leaderboardError: true });
   }
 }
 

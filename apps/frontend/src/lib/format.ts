@@ -1,3 +1,14 @@
+/** The season at this moment. A season is a month in UTC, and the server counts it the same way. */
+export function seasonNow(now: number): { id: number; secondsLeft: number } {
+  const date = new Date(now);
+  const [year, month] = [date.getUTCFullYear(), date.getUTCMonth()];
+  return { id: year * 100 + month + 1, secondsLeft: Math.floor((Date.UTC(year, month + 1) - now) / 1000) };
+}
+
+/** "31 December" */
+export const formatDay = (iso: string): string =>
+  new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'long' });
+
 /** 202612 -> "December" */
 export const seasonName = (id: number): string =>
   new Date(Date.UTC(Math.floor(id / 100), (id % 100) - 1)).toLocaleString('en', { month: 'long', timeZone: 'UTC' });

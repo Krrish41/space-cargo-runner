@@ -37,6 +37,11 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
+      # A first visit shows these while the free server wakes up. The page also works without them.
+      - name: Save the current records for the page
+        run: node scripts/save-records.mjs https://space-cargo-backend.onrender.com
+        continue-on-error: true
+
       - name: Build Frontend
         run: npm run build --workspace frontend
         env:

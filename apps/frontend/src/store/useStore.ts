@@ -4,6 +4,8 @@ import type { FeedItem, GameConfig, LeaderboardEntry, LeaderboardPeriod, Mission
 import { withRun } from '../lib/board';
 import { runQueue } from '../lib/runQueue';
 import type { FlightRecord } from '../lib/runQueue';
+import { savedBoards } from '../lib/savedBoards';
+import type { SavedBoard } from '../lib/savedBoards';
 import { storage } from '../lib/storage';
 
 export type GameScreen =
@@ -32,6 +34,8 @@ export interface RunSummary extends RunTotals {
   practice: boolean;
   score: number;
   bestScore: number;
+  /** Better than every run before it. False for the first run, which has nothing to beat. */
+  newBest: boolean;
   unlocked: string[];
   bonuses: string[];
 }
@@ -61,7 +65,7 @@ interface ShipSkin {
 }
 
 /** The pilot shown before the server has answered for the first time. */
-const NEW_PILOT: PilotProfile = { id: '', username: 'Guest pilot', coins: 0, xp: 0, highScore: 0 };
+const NEW_PILOT: PilotProfile = { id: '', username: 'New pilot', coins: 0, xp: 0, highScore: 0 };
 
 interface CachedProfile {
   user: PilotProfile;
@@ -100,7 +104,11 @@ export interface GameState {
   walletNeeded: boolean;
   gameConfig: GameConfig;
   liveFeed: FeedItem[];
+  /** The best flights of all time, for the start page. */
+  records: SavedBoard | null;
   topRunners: LeaderboardEntry[] | null;
+  /** When the board on the screen was loaded, if it is one from an earlier visit. */
+  boardFrom: string | null;
   leaderboardPeriod: LeaderboardPeriod;
   leaderboardError: boolean;
   /** The season of the board that is shown, or null on the other boards. */
@@ -150,7 +158,9 @@ export const useStore = create<GameState>((set, get) => ({
   walletNeeded: storage.get('scr:walletNeeded') === 'true',
   gameConfig: { ...DEFAULT_GAME_CONFIG },
   liveFeed: [],
+  records: savedBoards.get('allTime'),
   topRunners: null,
+  boardFrom: null,
   leaderboardPeriod: 'season',
   leaderboardError: false,
   season: null,
@@ -275,7 +285,15 @@ export const useStore = create<GameState>((set, get) => ({
       shipSkins,
       missions,
       user,
-      lastRun: { ...run, score, bestScore: Math.max(user.highScore, score), unlocked, bonuses, practice: !counts },
+      lastRun: {
+        ...run,
+        score,
+        bestScore: Math.max(user.highScore, score),
+        newBest: counts && state.user.highScore > 0 && score > state.user.highScore,
+        unlocked,
+        bonuses,
+        practice: !counts,
+      },
     });
   },
 
@@ -314,8 +332,9 @@ export const useStore = create<GameState>((set, get) => ({
     });
   },
 
-  showNewRun: (run) => set(({ liveFeed, topRunners, season }) => ({
+  showNewRun: (run) => set(({ liveFeed, records, topRunners, season }) => ({
     liveFeed: [run, ...liveFeed].slice(0, 8),
+    records: records && { ...records, leaderboard: withRun(records.leaderboard, run) },
     // The first run of a new season does not belong on the board of the old one.
     ...(topRunners && (!season || season.id === run.season) && { topRunners: withRun(topRunners, run) }),
   })),

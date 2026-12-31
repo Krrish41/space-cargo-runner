@@ -128,7 +128,7 @@ test('another player sees a finished run on the open leaderboard without loading
   const other = await (await browser.newContext()).newPage();
   // Its server knows nobody yet, so whatever appears has come in live.
   let loads = 0;
-  await other.route(`${API}/api/leaderboard*`, async (route) => {
+  await other.route(`${API}/api/leaderboard?period=season*`, async (route) => {
     loads += 1;
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), leaderboard: [] } });

@@ -19,7 +19,7 @@ const ok = (user: unknown): Reply => ({ status: 200, body: { success: true, user
 
 let sent: PendingRun[];
 let keys: Set<string | null>;
-const PUBLIC = ['/api/config', '/api/feed'];
+const PUBLIC = ['/api/config', '/api/feed', '/api/leaderboard'];
 
 const TICKETS = [1, 2, 3].map((seed) => ({ id: `ticket-${seed}`, seed, speedScale: 1, spawnScale: 1 }));
 
@@ -181,7 +181,8 @@ describe('the open leaderboard', () => {
       const { pathname, searchParams } = new URL(url);
       if (pathname !== '/api/leaderboard') return fetch(url, init);
       const period = searchParams.get('period')!;
-      asked.push(period);
+      // The start page asks for this one by itself.
+      if (period !== 'allTime') asked.push(period);
       return new Response(JSON.stringify({ success: true, period, ...(boards[period] as object) }));
     });
     const app = await loadApp();

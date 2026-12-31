@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Written by scripts/save-records.mjs before a release is built
+src/records.json
