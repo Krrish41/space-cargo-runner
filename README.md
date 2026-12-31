@@ -127,3 +127,9 @@ Chain ID: 34
 Currency Symbol: SCAI
 Block Explorer: https://explorer.securechain.ai
 ```
+
+---
+
+## License
+
+[ISC](LICENSE)
