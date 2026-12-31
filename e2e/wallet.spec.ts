@@ -380,6 +380,21 @@ test('a second wallet in the browser does not hide MetaMask', async ({ page }) =
   await expect(page.getByText('LINKED PILOT')).toBeVisible();
 });
 
+/** Both say that they are a Mac, and both feel several fingers. Only a finger as the main pointer tells them apart. */
+for (const [device, hasTouch, way] of [
+  ['an iPad', true, 'Open in MetaMask'],
+  ['a MacBook with a touch screen', false, 'Install MetaMask'],
+] as const) test.describe(`on ${device}`, () => {
+  test.use({ hasTouch, userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15' });
+
+  test(`a player without a wallet reads "${way}"`, async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => 5 }));
+    await openGame(page);
+    await connectWallet(page);
+    await expect(page.getByRole('link', { name: way })).toBeVisible();
+  });
+});
+
 test.describe('in the browser of a wallet app', () => {
   const { userAgent, viewport, hasTouch, isMobile } = devices['Pixel 7'];
   test.use({ userAgent, viewport, hasTouch, isMobile });

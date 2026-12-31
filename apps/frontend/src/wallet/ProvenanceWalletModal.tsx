@@ -14,7 +14,9 @@ type Stage = 'choose' | 'connecting' | 'error' | 'install' | 'openInWallet' | 'o
 
 type InjectedWindow = Window & { ethereum?: { isMetaMask?: boolean; isRainbow?: boolean } };
 
-const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+// An iPad says that it is a Mac. A MacBook can have a touch screen too, but its main pointer is still the trackpad.
+const isIPad = /Macintosh/.test(navigator.userAgent) && window.matchMedia('(pointer: coarse)').matches;
+const isMobile = isIPad || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 const isSocialApp = /Twitter|Instagram|FBAV|FB_IAB|Telegram|Line|Snapchat/i.test(navigator.userAgent);
 const injected = () => (window as InjectedWindow).ethereum;
 
