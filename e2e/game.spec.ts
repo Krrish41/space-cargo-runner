@@ -67,16 +67,17 @@ test('a run needs no new graphics programs, which would stop it for a moment', a
     for (const { prototype } of [WebGLRenderingContext, WebGL2RenderingContext]) {
       const { linkProgram } = prototype;
       prototype.linkProgram = function link(program) {
-        Reflect.set(window, 'programs', (Reflect.get(window, 'programs') ?? 0) + 1);
+        const inDock = this.canvas instanceof HTMLCanvasElement && this.canvas.closest('.dock');
+        if (!inDock) Reflect.set(window, 'programs', (Reflect.get(window, 'programs') ?? 0) + 1);
         linkProgram.call(this, program);
       };
     }
   });
   const programs = () => page.evaluate(() => Reflect.get(window, 'programs') as number);
   await openGame(page);
-  await startQuietRun(page);
+  await expect.poll(programs, 'they are built behind the menu').toBeGreaterThan(1);
   const before = await programs();
-  expect(before).toBeGreaterThan(0);
+  await startQuietRun(page);
   for (const kind of ['Cargo', 'Data cache', 'Fuel', 'Magnet', 'Mine'] as const) await put(page, kind);
   await put(page, 'Asteroid', -300, -300);
   await put(page, 'Debris', 300, -300);

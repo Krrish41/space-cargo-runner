@@ -106,7 +106,8 @@ export class MainScene extends Phaser.Scene {
   private sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
   private gameSound = new GameSound();
   private flash = { color: 0, until: 0 };
-  private readyAt = 0;
+  /** Frames that are drawn below the hangar at the beginning, so that everything is ready for the first run. */
+  private rehearsal = 5;
 
   constructor() {
     super('MainScene');
@@ -135,7 +136,6 @@ export class MainScene extends Phaser.Scene {
     // A flash needs a graphics program of its own. Building it now, with a fade from the colour of
     // the sky, keeps the first hit in a run from stopping the game for a moment.
     this.cameras.main.flash(300, 5, 8, 20);
-    this.readyAt = this.time.now + 600;
 
     this.scale.on(Phaser.Scale.Events.RESIZE, this.onResize, this);
     this.game.events.on(Phaser.Core.Events.HIDDEN, this.onHidden, this);
@@ -285,8 +285,9 @@ export class MainScene extends Phaser.Scene {
   update(time: number, delta: number) {
     const { gameState, musicEnabled } = useStore.getState();
 
-    // The hangar covers the menu, so nothing is drawn below it. At the very beginning it is, once, to be ready.
-    this.scene.setVisible(['PLAYING', 'PAUSED', 'GAME_OVER'].includes(gameState) || time < this.readyAt);
+    // The hangar covers the menu, so nothing is drawn below it, except at the very beginning.
+    this.scene.setVisible(['PLAYING', 'PAUSED', 'GAME_OVER'].includes(gameState) || this.rehearsal > 0);
+    if (this.rehearsal > 0) this.rehearsal -= 1;
     if (gameState === 'PLAYING' && !this.isPlaying) this.startGame();
     if (!this.isPlaying || !this.sim) {
       if (gameState === 'GAME_OVER') return;

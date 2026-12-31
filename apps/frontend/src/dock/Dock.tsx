@@ -30,6 +30,19 @@ async function loadPlate(tall: boolean): Promise<Plate> {
     : { image: await load(hangarWide), gate: [0.5, 0.47], gateHalf: [0.158, 0.226], floor: 0.695, scale: 1.07, gateAt: 0.44 };
 }
 
+/** Resolves when nobody is flying. Preparing the scene would stop a run for a moment. */
+function whenDocked(): Promise<void> {
+  return new Promise((resolve) => {
+    const look = () => {
+      if (IN_FLIGHT.includes(useStore.getState().gameState)) return;
+      stopLooking();
+      resolve();
+    };
+    const stopLooking = useStore.subscribe(look);
+    look();
+  });
+}
+
 /**
  * The hangar behind the menu. A screen says with `data-dock="ship"` and `data-dock="title"` where
  * the ship and the name belong, and the scene draws them there. Without WebGL, or on a computer
@@ -70,7 +83,10 @@ export function Dock() {
     const onMove = ({ clientX, clientY, pointerType }: PointerEvent) => {
       if (pointerType !== 'touch') renderer?.point((clientX / window.innerWidth) * 2 - 1, (clientY / window.innerHeight) * 2 - 1);
     };
-    void Promise.all([loadPlate(tall), load(shipPicture), document.fonts.load('900 40px Orbitron')]).then(([plate, ship]) => {
+    void Promise.all([loadPlate(tall), load(shipPicture), document.fonts.load('900 40px Orbitron')]).then(async ([firstPlate, ship]) => {
+      const wasTall = tall;
+      await whenDocked();
+      const plate = tall === wasTall ? firstPlate : await loadPlate(tall);
       if (closed || !canvas.current) return;
       renderer = new DockRenderer(canvas.current, plate, ship, stillWanted.matches, giveUp);
       scene.current = renderer;

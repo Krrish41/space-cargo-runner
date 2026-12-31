@@ -88,6 +88,24 @@ test('the ship flies out of the drawn hangar, and it is there again after the ru
   await expect(page.locator('.dock canvas')).toBeVisible();
 });
 
+test('pictures that arrive late do not disturb a run', async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 480, height: 520 });
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => { arrive = resolve; });
+  await page.route(/hangar-.*\.webp/, async (route) => {
+    await arrived;
+    await route.continue();
+  });
+  await page.goto('./?dock', { waitUntil: 'commit' });
+  await startRun(page);
+  arrive();
+  await page.waitForTimeout(3000);
+  await expect(page.locator('.dock-drawn')).toHaveCount(0);
+  await page.evaluate(() => window.__scr.store.getState().setGameState('MENU'));
+  await expect(page.locator('.dock-drawn')).toHaveCount(1, { timeout: 30_000 });
+});
+
 test.describe('with reduced motion', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
