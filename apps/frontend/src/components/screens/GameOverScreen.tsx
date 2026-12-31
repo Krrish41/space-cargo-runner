@@ -14,8 +14,8 @@ export function GameOverScreen() {
 
   if (!run) return null;
   const stats: [string, string | number][] = [
-    ['Final Score', run.score],
-    ['Best Score', run.bestScore],
+    ['Score', run.score],
+    ['Best', run.bestScore],
     ['Distance', `${run.distance}m`],
     ['Time', formatTime(run.timeSurvived)],
     ['Cargo', run.cargoCollected],

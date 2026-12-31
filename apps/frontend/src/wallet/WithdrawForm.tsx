@@ -9,7 +9,11 @@ import { loadOpenClaim, requestReward } from '../lib/session';
 import { useStore } from '../store/useStore';
 import { explain, sendTransaction } from './access';
 import { sameAddress } from './address';
+import { CopyButton } from './CopyButton';
 import { queryClient, secureChain, wagmiConfig } from './config';
+
+/** On a low screen the result would appear below the visible part of the panel. */
+const intoView = (part: HTMLElement | null) => part?.scrollIntoView({ block: 'nearest' });
 
 export default function WithdrawForm() {
   return (
@@ -153,13 +157,17 @@ function Form() {
           <p className="notice">Your withdrawal of {open.amount} credits is ready. Confirm it in your wallet to get the tokens.</p>
         )}
         {!open && credits < minimum && <p className="notice">You need at least {minimum} credits to withdraw.</p>}
-        {note && <p className="notice">{note}</p>}
-        {error && <p className="notice notice-error">{error}</p>}
-        {receipt.isError && <p className="notice notice-error">The transaction failed on-chain. Press the button to try again; no more credits are taken.</p>}
+        {note && <p className="notice" ref={intoView}>{note}</p>}
+        {error && <p className="notice notice-error" ref={intoView}>{error}</p>}
+        {receipt.isError && <p className="notice notice-error" ref={intoView}>The transaction failed on-chain. Press the button to try again; no more credits are taken.</p>}
         {receipt.isSuccess && (
-          <p className="notice notice-ok">
-            Tokens claimed. If your wallet does not list them, import the token with this address: <span className="token-address">{CONTRACT_ADDRESS}</span>
-          </p>
+          <div className="notice notice-ok" ref={intoView}>
+            <p>Tokens claimed. If your wallet does not list them, import the token with this address:</p>
+            <div className="token-address">
+              <code><span>{CONTRACT_ADDRESS.slice(0, -6)}</span>{CONTRACT_ADDRESS.slice(-6)}</code>
+              <CopyButton text={CONTRACT_ADDRESS} label="Copy address" done="Address copied" />
+            </div>
+          </div>
         )}
       </div>
     </div>

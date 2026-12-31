@@ -12,7 +12,7 @@ export function MenuScreen() {
 
   return (
     <div className="menu-screen">
-      <h1 className="neon-title">Space Cargo<br />Runner</h1>
+      <h1 className="neon-title">Space Cargo <br />Runner</h1>
 
       {showBrief && (
         <div className="tutorial-brief">

@@ -42,12 +42,12 @@ interface BarProps {
   icon: ReactNode;
   name: string;
   kind: 'hull' | 'fuel' | 'rank';
-  text: string;
+  now: ReactNode;
   percent: number;
   low?: boolean;
 }
 
-function Bar({ icon, name, kind, text, percent, low = false }: BarProps) {
+function Bar({ icon, name, kind, now, percent, low = false }: BarProps) {
   return (
     <div className={`hud-item hud-bar hud-bar-${kind} ${low ? 'status-warning' : ''}`}>
       <div className="hud-label-container">
@@ -55,7 +55,7 @@ function Bar({ icon, name, kind, text, percent, low = false }: BarProps) {
           {icon}
           <span className="hide-on-mobile">{name}</span>
         </span>
-        <span className={`hud-bar-text ${low ? 'status-warning-text' : ''}`}>{text}</span>
+        <span className={`hud-bar-text ${low ? 'status-warning-text' : ''}`}>{now}</span>
       </div>
       <div className="hud-bar-track">
         <div className="hud-bar-fill" style={{ transform: `scaleX(${percent / 100})` }} />
@@ -67,18 +67,18 @@ function Bar({ icon, name, kind, text, percent, low = false }: BarProps) {
 function HullBar() {
   const health = useStore((state) => state.health);
   const max = useStore((state) => state.maxHealth);
-  return <Bar icon={<Shield size={14} />} name="HULL" kind="hull" text={`${health}/${max} HP`} percent={(health / max) * 100} low={health <= max * 0.25} />;
+  return <Bar icon={<Shield size={14} />} name="HULL" kind="hull" now={<>{health}<span className="hud-bar-max">/{max} HP</span></>} percent={(health / max) * 100} low={health <= max * 0.25} />;
 }
 
 function FuelBar() {
   const fuel = useStore((state) => Math.ceil(state.fuel));
   const max = useStore((state) => state.maxFuel);
-  return <Bar icon={<Gauge size={14} />} name="FUEL" kind="fuel" text={`${fuel}/${max} EU`} percent={(fuel / max) * 100} low={fuel <= max * 0.25} />;
+  return <Bar icon={<Gauge size={14} />} name="FUEL" kind="fuel" now={<>{fuel}<span className="hud-bar-max">/{max} EU</span></>} percent={(fuel / max) * 100} low={fuel <= max * 0.25} />;
 }
 
 function RankBar() {
   const { level, progress } = pilotRank(useStore((state) => state.user.xp));
-  return <Bar icon={<Medal size={14} />} name="RANK" kind="rank" text={`LVL ${level}`} percent={progress} />;
+  return <Bar icon={<Medal size={14} />} name="RANK" kind="rank" now={`LVL ${level}`} percent={progress} />;
 }
 
 function Distance() {

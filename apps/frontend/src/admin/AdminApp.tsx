@@ -114,7 +114,7 @@ export default function AdminApp() {
           </nav>
           <div className="admin-header-actions">
             <a className="admin-link-btn" href="#/"><Gamepad2 size={16} /> Game</a>
-            <button className="admin-link-btn logout" onClick={handleLogout}><LogOut size={16} /> LOG OUT</button>
+            <button className="admin-link-btn logout" onClick={handleLogout}><LogOut size={16} /> Log out</button>
           </div>
         </div>
       </header>
@@ -186,13 +186,17 @@ function OverviewTab() {
   );
 }
 
+/** Shows every address in a font that tells 0 from O and 8 from B. */
+const withAddresses = (text: string) =>
+  text.split(/(0x[0-9a-fA-F]{40})/).map((part, i) => (i % 2 ? <code key={i} className="admin-address">{part}</code> : part));
+
 /** Asks the blockchain, which can take seconds. So the numbers below do not wait for it. */
 function WithdrawalStatus() {
   const { data, error, reload } = useAdminData(adminApi.withdrawals);
 
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return <p className="admin-note">Checking whether withdrawals work…</p>;
-  return data.ok ? <p className="admin-note">{data.message}</p> : <ErrorBox message={data.message} />;
+  return data.ok ? <p className="admin-note">{withAddresses(data.message)}</p> : <ErrorBox message={data.message} />;
 }
 
 function Numbers() {
@@ -248,7 +252,7 @@ function BarChart({ title, data, color }: { title: string; data: { date: string;
               />
             </div>
             <span className="admin-bar-value">{d.count}</span>
-            <span className="admin-bar-label">{d.date.slice(5)}</span>
+            <span className="admin-bar-label">{d.date.slice(8)}</span>
           </div>
         ))}
       </div>
@@ -568,7 +572,7 @@ function ConfigTab() {
               checked={cfg.maintenanceMode}
               onChange={(e) => setCfg({ ...cfg, maintenanceMode: e.target.checked })}
             />
-            <span style={{ marginLeft: '12px', fontSize: '0.9rem', color: 'var(--a-text)' }}>
+            <span style={{ marginLeft: '12px', color: 'var(--a-text)' }}>
               {cfg.maintenanceMode ? 'Enabled' : 'Disabled'}
             </span>
           </div>
@@ -592,7 +596,7 @@ function Loading() {
 function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <div className="admin-error block" role="alert">
-      ⚠ {message} {onRetry && <button className="admin-btn tiny" onClick={onRetry}>Try again</button>}
+      ⚠ {withAddresses(message)} {onRetry && <button className="admin-btn tiny" onClick={onRetry}>Try again</button>}
     </div>
   );
 }

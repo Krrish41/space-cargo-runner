@@ -27,13 +27,13 @@ export default function EditPilotModal({ onClose }: { onClose: () => void }) {
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="edit-pilot-title">
       <div className="crt-panel edit-pilot-modal">
-        <h2 className="title" id="edit-pilot-title">UPDATE PILOT CALLSIGN</h2>
+        <h2 className="title" id="edit-pilot-title">RENAME PILOT</h2>
         <form onSubmit={save}>
           <input
             type="text"
             className="console-input"
             aria-label="Pilot name"
-            placeholder="ENTER CALLSIGN"
+            placeholder="Pilot name"
             value={name}
             onChange={(event) => setName(event.target.value)}
             onFocus={(event) => event.target.select()}

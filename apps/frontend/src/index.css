@@ -7,6 +7,16 @@
   --gold: #ffd166;
   --danger: #ff3366;
   --mono: 'Courier New', Courier, monospace;
+
+  /* The only text sizes: small print, text, results and buttons, two for headings, and the name of the game. */
+  --text-s: 0.875rem;
+  --text-m: 1rem;
+  --text-l: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 2rem;
+  --text-title: clamp(2.5rem, 5.5vh, 3rem);
+  --radius-card: 12px;
+  --radius-button: 8px;
 }
 
 * {
@@ -43,14 +53,21 @@ button {
   min-width: 200px;
   padding: 12px 24px;
   border: 2px solid var(--primary);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: transparent;
   color: var(--primary);
-  font-size: 1.2rem;
+  font-size: var(--text-l);
   font-weight: bold;
   text-transform: uppercase;
   cursor: pointer;
   transition: all 0.2s ease-in-out;
+}
+
+/* Large enough for a thumb. */
+button,
+select,
+input:not([type='checkbox']) {
+  min-height: 44px;
 }
 
 :focus-visible {

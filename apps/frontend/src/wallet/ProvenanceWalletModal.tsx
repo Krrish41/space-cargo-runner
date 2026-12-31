@@ -1,13 +1,14 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertCircle, AlertTriangle, Check, Copy, Download, ExternalLink, Loader2, Smartphone, Wallet, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Download, ExternalLink, Loader2, Smartphone, Wallet, X } from 'lucide-react';
 import { useConnect, useConnection, useConnectors, useDisconnect } from 'wagmi';
 import type { Connector } from 'wagmi';
 import { useEscape } from '../lib/useEscape';
 import { useStore } from '../store/useStore';
 import { explain } from './access';
 import { sameAddress, shortAddress } from './address';
+import { CopyButton } from './CopyButton';
 import { useWallet } from './walletStore';
 
 type Stage = 'choose' | 'connecting' | 'error' | 'install' | 'openInWallet' | 'openInBrowser' | 'warning';
@@ -274,20 +275,4 @@ function BackLink({ onClick }: { onClick: () => void }) {
   return <button onClick={onClick} className="wallet-stage__link">Back to wallets</button>;
 }
 
-function CopyLink() {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2200);
-    } catch {
-      setCopied(false);
-    }
-  };
-  return (
-    <button onClick={copy} className="wallet-stage__ghost-btn">
-      {copied ? <><Check size={15} /> Link copied</> : <><Copy size={15} /> Copy game link</>}
-    </button>
-  );
-}
+const CopyLink = () => <CopyButton text={window.location.href} label="Copy game link" done="Link copied" />;

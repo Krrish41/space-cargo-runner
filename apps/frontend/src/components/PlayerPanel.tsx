@@ -1,4 +1,4 @@
-import { Coins, LogOut, User } from 'lucide-react';
+import { Coins, LogOut, User, Wallet } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { sameAddress } from '../wallet/address';
 import { useWallet } from '../wallet/walletStore';
@@ -22,7 +22,7 @@ export function PlayerPanel({ onRename }: { onRename: () => void }) {
           </div>
           <div className="pilot-meta">
             <span className="panel-label">
-              {linked ? 'LINKED PILOT' : 'GUEST PILOT'}
+              {linked ? 'LINKED' : 'GUEST'}<span className="pilot-long"> PILOT</span>
               <span className="credits-short"> &middot; {coins} <Coins size={12} className="inline-icon" /></span>
             </span>
             <button className="pilot-name" onClick={onRename} title="Change name">{username}</button>
@@ -36,7 +36,9 @@ export function PlayerPanel({ onRename }: { onRename: () => void }) {
               <LogOut size={16} />
             </button>
           ) : (
-            <button className="physical-btn primary link-wallet-btn" onClick={openModal}>LINK WALLET</button>
+            <button className="physical-btn primary link-wallet-btn" onClick={openModal} aria-label="Link wallet">
+              <Wallet size={16} /> <span>LINK<span className="pilot-long"> WALLET</span></span>
+            </button>
           )}
         </div>
       </div>

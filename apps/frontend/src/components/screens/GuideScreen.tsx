@@ -25,6 +25,9 @@ export function GuideScreen() {
           <div className="manual-text"><strong>{name}:</strong> {text}</div>
         </div>
       ))}
+      <p className="notice">
+        Space Cargo Runner. <a href="https://github.com/Krrish41/space-cargo-runner" target="_blank" rel="noreferrer">Code on GitHub</a>
+      </p>
     </Panel>
   );
 }
