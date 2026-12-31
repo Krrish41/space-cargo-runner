@@ -55,6 +55,14 @@ function findProblems(): string[] {
     const b = part.getBoundingClientRect();
     if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) problems.add(`the pilot panel covers ${name(part)}`);
   }
+  const title = document.querySelector('.neon-title')?.getBoundingClientRect();
+  for (const part of document.querySelectorAll('.flight-board, .mission-strip')) {
+    const { left, right, top } = part.getBoundingClientRect();
+    if (title && seen(part) && title.top < top && title.bottom > top && title.right > left && title.left < right) problems.add(`${name(part)} covers the name`);
+  }
+  for (const icon of document.querySelectorAll('button svg')) {
+    if (seen(icon) && icon.getBoundingClientRect().width < Number(icon.getAttribute('width')) - 1) problems.add(`a squeezed icon in ${name(icon.parentElement!)} "${icon.parentElement!.textContent}"`);
+  }
   for (const row of document.querySelectorAll('.button-row, .dashboard-grid, .mission-strip, .run-summary-grid, .withdraw-row, .admin-tabs, .admin-cards, .admin-search')) {
     const parts = [...row.children].filter(seen).map((part) => part.getBoundingClientRect());
     for (const { top, bottom, height } of parts) {
@@ -73,8 +81,8 @@ async function look(page: Page, info: TestInfo, what: string) {
   expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${what}: runs off the side`).toBeLessThanOrEqual(0);
 }
 
-for (const [device, width, height] of [['a computer', 1280, 800], ['a phone', 360, 740], ['a phone held sideways', 667, 375]] as const) test.describe(`on ${device}`, () => {
-  test.use({ viewport: { width, height }, hasTouch: width < 1000 });
+for (const [device, width, height] of [['a computer', 1280, 800], ['a small laptop', 960, 600], ['a phone', 360, 740], ['a phone held sideways', 667, 375]] as const) test.describe(`on ${device}`, () => {
+  test.use({ viewport: { width, height }, hasTouch: width < 900 });
   test.slow();
 
   test('the menu and its screens are readable', async ({ page }, info) => {
@@ -83,6 +91,8 @@ for (const [device, width, height] of [['a computer', 1280, 800], ['a phone', 36
       const season = period === 'season' && { id: 202612, secondsLeft: 9 * 3600, lastWinner: { username: 'Captain Long-Name', highScore: 48_213 } };
       return route.fulfill({ json: { success: true, period, leaderboard: period === 'weekly' ? [] : BOARD, ...(season && { season }) } });
     });
+    const at = new Date().toISOString();
+    await page.route(`${API}/api/feed`, (route) => route.fulfill({ json: { success: true, feed: BOARD.slice(0, 8).map((run) => ({ ...run, xp: 1, at })) } }));
     await openGame(page);
     await goOnline(page);
     await look(page, info, 'menu');
@@ -140,7 +150,7 @@ for (const [device, width, height] of [['a computer', 1280, 800], ['a phone', 36
     await openGame(page);
     await goOnline(page);
     // WebKit with a touch screen passes for an iPad, where the game asks the only wallet by itself.
-    if (browserName === 'webkit' && width < 1000) await page.getByRole('button', { name: 'Link wallet' }).click();
+    if (browserName === 'webkit' && width < 900) await page.getByRole('button', { name: 'Link wallet' }).click();
     else await connectWallet(page);
     await expect(page.getByText('LINKED PILOT')).toBeVisible();
     await agePilot(page);

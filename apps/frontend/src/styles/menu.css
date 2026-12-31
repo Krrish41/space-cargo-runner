@@ -212,6 +212,8 @@
   font-size: var(--text-m);
 }
 
+.dashboard-grid svg { flex-shrink: 0; }
+
 /* ===== Ship hangar ===== */
 
 .hangar-screen {
@@ -292,6 +294,16 @@
   .flight-board { padding: 12px 14px; }
   .console-dashboard { gap: 10px; padding-block: 12px 16px; }
   .start-btn { padding-block: 12px; }
+}
+
+/* A small laptop, or a page that is zoomed in: the records stay, and what has just landed is in Ranks. */
+@media (max-height: 720px) and (min-width: 901px) {
+  .flight-board .landed,
+  .flight-board .comms-item { display: none; }
+}
+
+@media (max-width: 1100px) and (min-width: 901px) {
+  .dashboard-grid .physical-btn { font-size: var(--text-s); }
 }
 
 /* Upright: the ship gets the middle, and everything else lies above and below it. */
