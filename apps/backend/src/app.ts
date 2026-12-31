@@ -14,6 +14,9 @@ const MINUTE = 60_000;
 export function createServer() {
   const app = express();
   const server = http.createServer(app);
+  // Render's proxy uses a connection again for up to 75 seconds. If the server closes it first, that request fails with a 502.
+  server.keepAliveTimeout = 120_000;
+  server.headersTimeout = 125_000;
   const io = new Server(server, {
     cors: { origin: '*', methods: ['GET', 'POST'] },
     // Browsers only listen here, so nothing large has a reason to arrive.

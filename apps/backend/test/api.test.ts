@@ -164,6 +164,12 @@ async function linkWallet(pilot: Pilot, wallet = ethers.Wallet.createRandom() as
   return { wallet, response: await post('/wallet/bind', { walletAddress: wallet.address, issuedAt, signature }, pilot.key) };
 }
 
+test('a connection stays open longer than the proxy in front of the server uses it again', async () => {
+  const answer = await fetch(`${base}/health`);
+  const seconds = Number(/timeout=(\d+)/.exec(answer.headers.get('keep-alive') ?? '')?.[1]);
+  assert.ok(seconds > 75, `closed after ${seconds} seconds`);
+});
+
 test('a browser key makes one pilot and keeps finding it', async () => {
   const pilot = await newPilot();
   assert.match(pilot.username, /^guest_/);
