@@ -135,7 +135,8 @@ router.get('/open', asPilot('Failed to load the withdrawal', async (_req, res, p
     const next = await readClaimNonce(walletAddress).catch(() => nonce);
     if (next > nonce) {
       await prisma.rewardClaim.update({ where: { id }, data: { claimed: true } });
-      claim = null;
+      // Older ones can still be waiting, from before a new contract was deployed.
+      claim = await openClaimOf(prisma, pilot.id);
     }
   }
   res.json({ success: true, coins: pilot.coins, claim: claim && { amount: claim.amount, status: claim.status, createdAt: claim.createdAt } });

@@ -697,8 +697,11 @@ test('after the contract was deployed again, every unfinished withdrawal is paid
   }
   const paid = [];
   for (; chainNonce < 3; chainNonce += 1) {
+    const offered = (await get('/rewards/open', pilot.key)).body.claim;
+    assert.ok(offered, 'the next one is offered as soon as the last one is paid');
     const { status, body } = await post('/rewards/sign', { amount: 100 }, pilot.key);
     assert.equal(status, 200, body.message);
+    assert.equal(body.amount, offered.amount);
     assert.deepEqual([body.nonce, body.reissued, body.contract], [chainNonce, true, contract]);
     paid.push(body.amount);
   }
