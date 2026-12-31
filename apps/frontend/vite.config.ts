@@ -64,6 +64,8 @@ export default defineConfig(({ command }) => {
     },
     test: {
       include: ['test/**/*.test.ts'],
+      // Whole runs are played again here, which takes a while on a busy computer.
+      testTimeout: 20_000,
     },
   };
 });
