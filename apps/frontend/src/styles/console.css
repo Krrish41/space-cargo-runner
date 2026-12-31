@@ -661,7 +661,6 @@
 .disconnect-btn:hover {
   background: rgba(0, 255, 204, 0.1);
   box-shadow: 0 0 8px rgba(0, 255, 204, 0.4);
-  transform: none;
 }
 
 .modal-backdrop {
@@ -815,8 +814,6 @@
 .wallet-modal__close:hover {
   background: rgba(0, 255, 204, 0.12);
   border-color: rgba(0, 255, 204, 0.6);
-  box-shadow: none;
-  transform: none;
 }
 
 .wallet-modal__close:active {
@@ -985,8 +982,6 @@
 .wallet-stage__ghost-btn:hover {
   background: rgba(0, 255, 204, 0.08);
   border-color: rgba(0, 255, 204, 0.6);
-  transform: none;
-  color: #00ffcc;
 }
 
 .wallet-stage__link {
@@ -1006,9 +1001,6 @@
 
 .wallet-stage__link:hover {
   color: #00ffcc;
-  background: transparent;
-  box-shadow: none;
-  transform: none;
 }
 
 @media (max-width: 720px) {
@@ -1173,10 +1165,7 @@
 }
 
 .text-btn:hover {
-  background: none;
-  box-shadow: none;
   color: #fff;
-  transform: none;
 }
 
 .notice {
@@ -1364,10 +1353,7 @@
 }
 
 .pilot-name:hover {
-  background: none;
-  box-shadow: none;
   color: #fff;
-  transform: none;
 }
 
 .wallet-credits {

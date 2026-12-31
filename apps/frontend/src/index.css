@@ -53,13 +53,6 @@ button {
   transition: all 0.2s ease-in-out;
 }
 
-button:hover {
-  background: var(--primary);
-  color: #000;
-  box-shadow: 0 0 15px var(--primary);
-  transform: scale(1.05);
-}
-
 :focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;

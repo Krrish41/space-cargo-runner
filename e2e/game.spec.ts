@@ -163,6 +163,20 @@ test('the ship is back to normal after a crash, in the menu and in the next run'
   expect((await ship()).width).toBe(fresh.width);
 });
 
+test('a locked ship does not light up under the mouse, as if it could be picked', async ({ page }) => {
+  await openGame(page);
+  await page.getByRole('button', { name: 'Hangar' }).click();
+  const locked = page.locator('.skin-card:disabled').first();
+  const look = () => locked.evaluate((card) => {
+    const { backgroundColor, color, transform } = getComputedStyle(card);
+    return { backgroundColor, color, transform };
+  });
+  const before = await look();
+  await locked.hover();
+  await page.waitForTimeout(400);
+  expect(await look()).toEqual(before);
+});
+
 test('a resize during a run shows the whole field, and the next run fits the window', async ({ page }) => {
   await openGame(page);
   await startQuietRun(page);
