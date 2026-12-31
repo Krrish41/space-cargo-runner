@@ -134,15 +134,26 @@ export class MainScene extends Phaser.Scene {
     if (!keyboard) return;
     const { LEFT, RIGHT, A, D } = Phaser.Input.Keyboard.KeyCodes;
     this.keys = keyboard.addKeys({ left: LEFT, right: RIGHT, a: A, d: D }, false) as Keys;
-    const togglePause = (event: KeyboardEvent) => {
-      // Holding the key down must not flicker, and typing in a dialog is not a command.
-      if (event.repeat || document.querySelector('[aria-modal="true"]')) return;
+    const handled = new WeakSet<KeyboardEvent>();
+    const onPauseKey = (event: KeyboardEvent) => {
+      // Phaser reports a key press again if two more follow in the same frame.
+      if (handled.has(event)) return;
+      handled.add(event);
+      const { gameState, togglePause } = useStore.getState();
+      const inRun = gameState === 'PLAYING' || gameState === 'PAUSED';
+      // Typing in a dialog is not a command.
+      if (!inRun || document.querySelector('[aria-modal="true"]')) return;
+      // Holding the key down must not flicker, and must not press the button that was clicked last.
+      if (event.repeat) {
+        event.preventDefault();
+        return;
+      }
       // On the pause screen, Space on a focused button should press that button.
       if (this.isPaused && event.target instanceof HTMLButtonElement) return;
-      useStore.getState().togglePause();
+      togglePause();
     };
-    keyboard.on('keydown-P', togglePause);
-    keyboard.on('keydown-SPACE', togglePause);
+    keyboard.on('keydown-P', onPauseKey);
+    keyboard.on('keydown-SPACE', onPauseKey);
   }
 
   /** Phaser swallows these keys for the whole page, so it may only do that during play. */

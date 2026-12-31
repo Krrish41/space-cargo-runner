@@ -101,15 +101,35 @@ test('pausing stops the clock', async ({ page }) => {
   expect(played).toBeLessThan(Date.now() - resumed + 500);
 });
 
-test('holding Space pauses once, and Escape resumes', async ({ page }) => {
+test('holding Space or Escape counts once, and does not press the button that was clicked last', async ({ page }) => {
   await openGame(page);
   await startQuietRun(page);
-  await page.keyboard.down('Space');
-  for (let i = 0; i < 4; i += 1) await page.keyboard.down('Space'); // key repeat
-  await page.keyboard.up('Space');
-  await expect.poll(() => state(page, (s) => s.gameState)).toBe('PAUSED');
-  await page.keyboard.press('Escape');
-  await expect.poll(() => state(page, (s) => s.gameState)).toBe('PLAYING');
+  const now = () => state(page, ({ gameState, soundEnabled }) => ({ gameState, soundEnabled }));
+  const hold = async (key: string) => {
+    await page.keyboard.down(key);
+    for (let i = 0; i < 3; i += 1) {
+      await page.waitForTimeout(50);
+      await page.keyboard.down(key); // key repeat
+    }
+    await page.keyboard.up(key);
+  };
+  await page.getByRole('button', { name: 'Sound off' }).click();
+  await hold('Space');
+  expect(await now()).toEqual({ gameState: 'PAUSED', soundEnabled: false });
+  await hold('Escape');
+  expect(await now()).toEqual({ gameState: 'PLAYING', soundEnabled: false });
+});
+
+test('a pause holds when more keys follow in the same frame', async ({ page }) => {
+  await openGame(page);
+  await startQuietRun(page);
+  await page.evaluate(() => {
+    for (const [type, key, keyCode] of [['keydown', ' ', 32], ['keyup', ' ', 32], ['keydown', 'ArrowLeft', 37]] as const) {
+      const event = new KeyboardEvent(type, { key, bubbles: true, cancelable: true });
+      document.body.dispatchEvent(Object.defineProperty(event, 'keyCode', { value: keyCode }));
+    }
+  });
+  expect(await state(page, (s) => s.gameState)).toBe('PAUSED');
 });
 
 test('leaving the tab pauses the run', async ({ page }) => {

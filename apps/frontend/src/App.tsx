@@ -54,7 +54,7 @@ export default function App() {
   useEffect(() => {
     if (renaming || walletOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.repeat) return;
       const { gameState: screen, togglePause, setGameState } = useStore.getState();
       if (screen === 'PLAYING' || screen === 'PAUSED') togglePause();
       else setGameState('MENU');
