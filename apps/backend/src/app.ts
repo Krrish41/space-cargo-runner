@@ -32,7 +32,8 @@ export function createServer() {
   app.use(express.json({ limit: '20kb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true });
+    // Render sets this. It shows which commit is live.
+    res.json({ ok: true, commit: process.env.RENDER_GIT_COMMIT?.slice(0, 7) });
   });
 
   app.use('/api/admin/login', rateLimit({ max: 10, windowMs: 15 * MINUTE }));
