@@ -20,7 +20,7 @@ The Pages source in the repository settings must be **GitHub Actions**. `VITE_BA
 | `DATABASE_URL` | Connection string of the PostgreSQL database |
 | `ADMIN_PASSWORD` | Password of the admin panel. Without it and the next one, the panel stays closed |
 | `ADMIN_TOKEN_SECRET` | A long random text that signs the admin's login |
-| `GAME_SERVER_PRIVATE_KEY` | Key that signs the withdrawals. Its address must have `GAME_SERVER_ROLE` in the contract |
+| `GAME_SERVER_PRIVATE_KEY` | Key that signs the withdrawals. Its address must have `GAME_SERVER_ROLE` in the contract. Use a new key that holds no money, never the one of your own wallet |
 | `CHAIN_ID` | 34 |
 | `RPC_URL` | `https://mainnet-rpc.scai.network` |
 
