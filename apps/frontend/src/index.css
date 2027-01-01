@@ -75,7 +75,6 @@ button {
 
 /* Large enough for a thumb. */
 button,
-select,
 input:not([type='checkbox']) {
   min-height: 44px;
 }

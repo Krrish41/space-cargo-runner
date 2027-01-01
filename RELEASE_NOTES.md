@@ -32,6 +32,10 @@
 - Guests have short names such as "Guest 5646" instead of "guest_1787981655646".
 - The address of the token stands in one line, in a font that tells 0 from O, with a button that copies it.
 
+### Admin panel
+
+- The role of a pilot is chosen with two buttons, and the checkboxes look like the rest of the page. Both also work with the keyboard.
+
 ### On the server
 
 - The limits for the admin's password, for new pilots and for runs are counted in the database. Before, a restart of the server set them back to zero.

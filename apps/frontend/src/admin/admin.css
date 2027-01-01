@@ -108,7 +108,7 @@
 .admin-pill.active { color: var(--a-primary); border-color: var(--a-primary); background: rgba(0, 255, 204, 0.1); }
 
 /* ---- Inputs & buttons ---- */
-.admin-shell input, .admin-shell select {
+.admin-shell input {
   width: 100%; box-sizing: border-box; margin: 0;
   background: rgba(0, 0, 0, 0.4); border: 1px solid var(--a-line); color: var(--a-text);
   padding: 10px 12px; border-radius: var(--radius-button); font-family: inherit; font-size: var(--text-s); outline: none;
@@ -116,19 +116,9 @@
 }
 /* An iPhone zooms in on a field whose text is smaller than 16 px, and does not zoom out again. */
 @media (pointer: coarse) {
-  .admin-shell input, .admin-shell select { font-size: var(--text-m); }
+  .admin-shell input { font-size: var(--text-m); }
 }
-.admin-shell select {
-  appearance: none;
-  background-image: url('data:image/svg+xml;utf8,<svg fill="%2300ffcc" height="24" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg"><path d="M7 10l5 5 5-5z"/></svg>');
-  background-repeat: no-repeat;
-  background-position: right 12px center;
-  padding-right: 40px;
-}
-.admin-shell select option {
-  background: var(--a-panel); color: var(--a-text);
-}
-.admin-shell input:focus, .admin-shell select:focus { border-color: var(--a-primary); box-shadow: 0 0 0 2px rgba(0, 255, 204, 0.15); }
+.admin-shell input:focus { border-color: var(--a-primary); box-shadow: 0 0 0 2px rgba(0, 255, 204, 0.15); }
 .admin-btn {
   padding: 0 16px; border-radius: var(--radius-button); border: 1px solid var(--a-line);
   background: rgba(255, 255, 255, 0.03); color: var(--a-text); cursor: pointer;
@@ -144,8 +134,34 @@
 .admin-btn.danger:hover:not(:disabled) { border-color: #ff3366; color: #ff3366; }
 
 .admin-toolbar { display: flex; align-items: center; justify-content: flex-end; margin-bottom: 16px; }
-.admin-check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: var(--text-s); color: var(--a-text); cursor: pointer; }
-.admin-check input { width: 16px; height: 16px; margin: 0; cursor: pointer; flex-shrink: 0; }
+.admin-check { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: var(--text-s); color: var(--a-text); cursor: pointer; }
+
+/* Real checkboxes and radio buttons, only drawn differently. So keyboard and screen readers work as everywhere. */
+.admin-shell :is([type='checkbox'], [type='radio']) { appearance: none; padding: 0; cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease; }
+.admin-shell [type='checkbox'] { width: 24px; height: 24px; flex-shrink: 0; border: 2px solid var(--a-muted); border-radius: 6px; }
+.admin-shell [type='checkbox']:checked {
+  border-color: var(--a-primary);
+  background: var(--a-primary) url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="%23060910" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"/></svg>') center / 100%;
+}
+.admin-shell :is([type='checkbox'], [type='radio']):focus { box-shadow: none; }
+.admin-shell :is([type='checkbox'], [type='radio']):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (hover: hover) {
+  .admin-check:hover [type='checkbox'], .admin-choice label:hover [type='radio'] { border-color: var(--a-primary); }
+}
+
+/* A few values side by side. Each radio button fills its whole field. */
+.admin-role { display: flex; flex-direction: column; gap: 8px; font-size: var(--text-s); color: var(--a-muted); }
+.admin-choice { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.admin-modal .admin-choice label { position: relative; display: grid; place-items: center; height: 44px; cursor: pointer; }
+.admin-choice [type='radio'] { position: absolute; inset: 0; }
+.admin-choice span { position: relative; }
+.admin-choice [type='radio']:checked { border-color: var(--a-primary); background: rgba(0, 255, 204, 0.12); }
+.admin-choice [type='radio']:checked + span { color: var(--a-primary); }
+/* With the high contrast of Windows, the colours above are gone. Its own controls show the state. */
+@media (forced-colors: active) {
+  .admin-shell [type='checkbox'] { appearance: auto; }
+  .admin-choice [type='radio']:checked { outline: 2px solid Highlight; }
+}
 
 /* ---- Table ---- */
 .admin-table-wrap { overflow-x: auto; border: 1px solid var(--a-line); border-radius: var(--radius-card); width: 100%; min-width: 0; }
@@ -172,7 +188,7 @@
 .tag.danger { background: rgba(255, 51, 102, 0.14); color: #ff6b8a; }
 .tag.warn { background: rgba(255, 209, 102, 0.14); color: #ffd166; }
 .tag.admin { background: rgba(255, 0, 255, 0.14); color: #ff6bff; }
-.admin-modal .admin-check { flex-direction: row; }
+.admin-modal .admin-check { flex-direction: row; gap: 12px; }
 .admin-claim-note { margin-top: 5px; white-space: normal; max-width: 200px; color: var(--a-muted); font-size: var(--text-s); line-height: 1.35; }
 
 /* ---- Config ---- */
@@ -180,7 +196,6 @@
 .admin-config-field { display: flex; flex-direction: column; gap: 6px; }
 .admin-config-label { font-size: var(--text-s); color: var(--a-text); }
 .admin-config-hint { font-size: var(--text-s); color: var(--a-muted); }
-.admin-config-field.admin-toggle input { width: 20px; height: 20px; flex-shrink: 0; }
 .admin-config-actions { display: flex; align-items: center; gap: 14px; justify-content: flex-end; }
 .admin-saved { color: var(--a-primary); font-size: var(--text-s); }
 .admin-note { margin: 0; color: var(--a-muted); font-size: var(--text-m); line-height: 1.5; overflow-wrap: anywhere; }

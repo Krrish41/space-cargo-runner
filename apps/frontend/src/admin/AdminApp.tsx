@@ -378,12 +378,17 @@ function EditUserModal({ user, onClose, onSaved }: { user: AdminUserRow; onClose
         </div>
         <div className="admin-grid-2">
           <label>High score<input type="number" value={highScore} onChange={(e) => setHighScore(e.target.value)} /></label>
-          <label>Role
-            <select value={role} onChange={(e) => setRole(e.target.value as AdminUserRow['role'])}>
-              <option value="player">player</option>
-              <option value="admin">admin</option>
-            </select>
-          </label>
+          <div className="admin-role" role="radiogroup" aria-labelledby="role-label">
+            <span id="role-label">Role</span>
+            <div className="admin-choice">
+              {(['player', 'admin'] as const).map((value) => (
+                <label key={value}>
+                  <input type="radio" name="role" checked={role === value} onChange={() => setRole(value)} />
+                  <span>{value}</span>
+                </label>
+              ))}
+            </div>
+          </div>
         </div>
         <label className="admin-check">
           <input type="checkbox" checked={reviewClaims} onChange={(e) => setReviewClaims(e.target.checked)} />
@@ -564,18 +569,16 @@ function ConfigTab() {
           </label>
         ))}
 
-        <label className="admin-config-field admin-toggle">
+        <label className="admin-config-field">
           <span className="admin-config-label">Maintenance mode</span>
-          <div style={{ display: 'flex', alignItems: 'center', height: '40px', paddingLeft: '4px' }}>
+          <span className="admin-check">
             <input
               type="checkbox"
               checked={cfg.maintenanceMode}
               onChange={(e) => setCfg({ ...cfg, maintenanceMode: e.target.checked })}
             />
-            <span style={{ marginLeft: '12px', color: 'var(--a-text)' }}>
-              {cfg.maintenanceMode ? 'Enabled' : 'Disabled'}
-            </span>
-          </div>
+            {cfg.maintenanceMode ? 'Enabled' : 'Disabled'}
+          </span>
           <span className="admin-config-hint">Pause score submission &amp; leaderboard writes</span>
         </label>
       </div>

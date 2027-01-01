@@ -269,6 +269,44 @@ test('the admin panel offers a retry, and saves a pilot without changes', async 
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeHidden();
 });
 
+test('the admin changes a role and the check by hand, with the keyboard and with a click', async ({ page }) => {
+  await openGame(page);
+  await goOnline(page);
+  const { username } = await serverPilot(page);
+  await page.goto('./#/admin');
+  await page.getByRole('textbox', { name: 'Admin password' }).fill(E2E_ADMIN_PASSWORD);
+  await page.getByRole('button', { name: 'Access dashboard' }).click();
+  await page.getByRole('button', { name: 'Users' }).click();
+  await page.getByRole('textbox', { name: 'Search pilots' }).fill(username);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.locator('.admin-table tbody tr')).toHaveCount(1);
+
+  const edit = page.getByRole('button', { name: 'Edit' });
+  const save = page.getByRole('button', { name: 'Save changes' });
+  const roles = page.getByRole('radiogroup', { name: 'Role' });
+  const byHand = page.getByRole('checkbox', { name: 'Check every withdrawal by hand' });
+  await edit.click();
+  await expect(roles.getByRole('radio', { name: 'player' })).toBeChecked();
+  await expect(byHand).not.toBeChecked();
+  await roles.getByRole('radio', { name: 'player' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await byHand.focus();
+  await page.keyboard.press('Space');
+  await save.click();
+  await expect(page.locator('.admin-table .tag.admin')).toBeVisible();
+
+  await edit.click();
+  await expect(roles.getByRole('radio', { name: 'admin' })).toBeChecked();
+  await expect(byHand).toBeChecked();
+  await roles.getByText('player').click();
+  await page.getByText('Check every withdrawal by hand').click();
+  await save.click();
+  await expect(page.locator('.admin-table .tag.admin')).toBeHidden();
+  await edit.click();
+  await expect(roles.getByRole('radio', { name: 'player' })).toBeChecked();
+  await expect(byHand).not.toBeChecked();
+});
+
 test('admin panel: login, wrong password, search and settings', async ({ page }) => {
   await page.goto('./#/admin');
   await page.getByRole('textbox', { name: 'Admin password' }).fill('wrong');

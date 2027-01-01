@@ -26,16 +26,19 @@ function findProblems(): string[] {
     const size = parseFloat(getComputedStyle(part).fontSize);
     if (size < 14) problems.add(`${size.toFixed(1)} px: "${text.slice(0, 30)}" in ${name(part)}`);
   }
-  for (const part of document.querySelectorAll('button, input, select, .mission-chip, .run-summary-grid div, th, td')) {
+  for (const part of document.querySelectorAll('button, input, .mission-chip, .run-summary-grid div, th, td')) {
     if (seen(part) && parseFloat(getComputedStyle(part).fontSize) < 14) problems.add(`under 14 px: ${name(part)}`);
     if (seen(part) && part.clientWidth > 0 && part.scrollWidth > part.clientWidth + 1 && !part.matches('.pilot-name, input')) problems.add(`cut off: ${name(part)} "${part.textContent}"`);
   }
   for (const part of document.querySelectorAll('.stat-value, .credit-balance, .withdraw-balance, .token-address code, .run-summary-grid strong, .wallet-credits strong, td.mono')) {
     if (seen(part) && parseFloat(getComputedStyle(part).fontSize) < 17) problems.add(`a result under 17 px: ${name(part)}`);
   }
-  for (const part of document.querySelectorAll('button, a, select, input:not([type=checkbox])')) {
+  for (const part of document.querySelectorAll('button, a, input:not([type=checkbox])')) {
     const { width, height } = part.getBoundingClientRect();
     if (seen(part) && (width < 43.5 || height < 43.5)) problems.add(`small to tap, ${Math.round(width)} x ${Math.round(height)}: ${name(part)} "${part.textContent}"`);
+  }
+  for (const part of document.querySelectorAll('select, [type=checkbox], [type=radio]')) {
+    if (seen(part) && (part.matches('select') || getComputedStyle(part).appearance !== 'none')) problems.add(`drawn by the browser: ${name(part)}`);
   }
   // What sticks out of its box is cut off or lies on top of something else.
   for (const box of document.querySelectorAll('.crt-panel, .flight-board, .mission-chip, .withdraw-box, .wallet-modal, .player-id-panel, .hud-dashboard-center, .admin-header, .admin-modal')) {
