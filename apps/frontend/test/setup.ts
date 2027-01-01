@@ -11,6 +11,7 @@ export function installBrowser() {
     removeItem: (key: string) => void items.delete(key),
   });
   vi.stubGlobal('window', Object.assign(new EventTarget(), { location: { hostname: 'localhost' } }));
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
   return items;
 }
 

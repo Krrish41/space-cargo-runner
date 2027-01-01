@@ -3,7 +3,7 @@ import type { FeedItem, GameConfig, LeaderboardEntry, LeaderboardPeriod, PilotPr
 import { useStore } from '../store/useStore';
 import { api, ApiError, publicApi } from './api';
 import { BOARD_SIZE } from './board';
-import { BACKEND_URL } from './config';
+import { followRuns } from './liveRuns';
 import { runQueue } from './runQueue';
 import { savedBoards } from './savedBoards';
 import { storage } from './storage';
@@ -201,16 +201,12 @@ async function listenToFeed(): Promise<void> {
   if (listening) return;
   listening = true;
   try {
-    const { io } = await import('socket.io-client');
-    const socket = io(BACKEND_URL, { reconnectionDelay: 2000, reconnectionDelayMax: 30_000 });
     const boardIsOpen = () => useStore.getState().gameState === 'LEADERBOARD';
-    socket.on('runFinished', (run: FeedItem) => {
+    await followRuns((run) => {
       const { season, showNewRun } = useStore.getState();
       showNewRun(run);
       if (season && season.id !== run.season && boardIsOpen()) void loadLeaderboard();
-    });
-    // Runs that were finished while the connection was gone never arrived here.
-    socket.io.on('reconnect', () => {
+    }, () => {
       void loadFeed();
       void loadRecords();
       if (boardIsOpen()) void loadLeaderboard();

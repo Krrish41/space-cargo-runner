@@ -9,7 +9,7 @@ import { getGameConfig } from '../lib/config';
 import { cleanUsername, isUuid, lockPilot, publicIdOf, toOwnProfile } from '../lib/players';
 import type { UserWithShip } from '../lib/players';
 import { prisma } from '../lib/prisma';
-import { addressOf, countHits } from '../lib/rateLimit';
+import { addressOf, countInDatabase } from '../lib/rateLimit';
 import { airtimeLeft, flyAgain, MISSION_BONUSES, readRun, scoreOf, xpOf } from '../lib/runs';
 import { enterRuns, seasonOf } from '../lib/seasons';
 import { RULES_VERSION } from '../lib/sim';
@@ -83,8 +83,8 @@ async function issueTickets(userId: string, wanted: unknown) {
 /** Pilot routes: sign in, link a wallet, get tickets, save a run, rename. */
 export function playersRouter(io: Server): Router {
   const router = Router();
-  const newPilots = countHits({ max: NEW_PILOTS_PER_HOUR, windowMs: HOUR_MS });
-  const replays = countHits({ max: REPLAYS_PER_MINUTE, windowMs: 60_000 });
+  const countNewPilots = countInDatabase('new-pilot', HOUR_MS);
+  const countReplays = countInDatabase('replay', 60_000);
 
   // Returns the pilot of this browser's key, or creates a new guest for it.
   router.post('/auth', async (req, res) => {
@@ -107,7 +107,7 @@ export function playersRouter(io: Server): Router {
         await welcome(old);
         return;
       }
-      if (!newPilots.allow(addressOf(req))) {
+      if ((await countNewPilots(addressOf(req))).count > NEW_PILOTS_PER_HOUR) {
         res.status(429).json({ success: false, message: 'Too many new pilots from this address. Try again later.' });
         return;
       }
@@ -186,7 +186,7 @@ export function playersRouter(io: Server): Router {
       tooEarly();
       return;
     }
-    if (!replays.allow(pilot.id)) {
+    if ((await countReplays(pilot.id)).count > REPLAYS_PER_MINUTE) {
       res.status(429).json({ success: false, message: 'Too many runs at once. Try again in a minute.' });
       return;
     }

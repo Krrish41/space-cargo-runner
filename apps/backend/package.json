@@ -5,7 +5,7 @@
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "prisma generate && prisma db push && tsc",
+    "build": "prisma generate && prisma db push && tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
     "typecheck": "prisma generate && tsc --noEmit",
     "test": "node --import tsx --test test/api.test.ts",

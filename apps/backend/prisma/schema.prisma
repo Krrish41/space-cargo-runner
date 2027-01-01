@@ -132,6 +132,15 @@ model RewardClaim {
   @@index([status])
 }
 
+// Counts attempts per visitor or pilot, for the limits in lib/rateLimit.ts. Rows that are over are deleted.
+model HitCount {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
+}
+
 // Singleton row (id = "singleton") holding admin-tunable economy + difficulty config.
 model GameConfig {
   id                   String   @id @default("singleton")

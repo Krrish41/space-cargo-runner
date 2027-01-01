@@ -7,7 +7,7 @@
 | `npm run typecheck` | Types of the backend, the frontend, and the browser tests | |
 | `npm run lint` | Frontend code | |
 | `npm run test:unit` | Rules of a run, store, run queue, sign-in, and retries, with a fake server | |
-| `npm run test:api` | Every API route against a real Postgres | `npm run test:db` first |
+| `npm run test:api` | Every API route against a real Postgres, and the entry for Vercel with a second server on the same database | `npm run test:db` first |
 | `npm run test:e2e` | The game in a real browser, with the real backend | `npm run test:db` first |
 | `npm run test:contracts` | The reward contract, and the script that deploys it | |
 

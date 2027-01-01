@@ -2,7 +2,7 @@ import cors from 'cors';
 import express from 'express';
 import http from 'http';
 import { Server } from 'socket.io';
-import { rateLimit } from './lib/rateLimit';
+import { countInDatabase, rateLimit } from './lib/rateLimit';
 import adminRouter from './routes/admin';
 import { boardRouter } from './routes/board';
 import { playersRouter } from './routes/players';
@@ -23,7 +23,7 @@ export function createServer() {
     maxHttpBufferSize: 10_000,
   });
 
-  // Render puts one proxy in front of the app; without this every visitor shares one IP.
+  // Render and Vercel put one proxy in front of the app; without this every visitor shares one IP.
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(cors({ maxAge: 86_400 }));
@@ -32,11 +32,12 @@ export function createServer() {
   app.use(express.json({ limit: '20kb' }));
 
   app.get('/api/health', (_req, res) => {
-    // Render sets this. It shows which commit is live.
-    res.json({ ok: true, commit: process.env.RENDER_GIT_COMMIT?.slice(0, 7) });
+    // Render and Vercel each set one of these. It shows which commit is live.
+    const commit = process.env.RENDER_GIT_COMMIT ?? process.env.VERCEL_GIT_COMMIT_SHA;
+    res.json({ ok: true, commit: commit?.slice(0, 7) });
   });
 
-  app.use('/api/admin/login', rateLimit({ max: 10, windowMs: 15 * MINUTE }));
+  app.use('/api/admin/login', rateLimit({ max: 10, windowMs: 15 * MINUTE }, countInDatabase('login', 15 * MINUTE)));
   app.use('/api/admin', adminRouter);
 
   // Counted apart, so reading the leaderboard never stops anybody from saving a run.

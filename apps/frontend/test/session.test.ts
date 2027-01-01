@@ -6,10 +6,18 @@ import { installBrowser, loadApp } from './setup';
 
 /** What the page listens to on the live connection, by the name of the event. */
 const live = new Map<string, (data?: unknown) => void>();
-vi.mock('socket.io-client', () => {
-  const on = (event: string, heard: (data?: unknown) => void) => void live.set(event, heard);
-  return { io: () => ({ on, io: { on } }) };
-});
+const socket = {
+  active: false,
+  on: (event: string, heard: (data?: unknown) => void) => void live.set(event, heard),
+  connect() {
+    socket.active = true;
+    live.get('connect')!();
+  },
+  disconnect() {
+    socket.active = false;
+  },
+};
+vi.mock('socket.io-client', () => ({ io: () => socket }));
 
 type Reply = { status: number; body: unknown } | 'no answer';
 type Handler = (path: string, body: Record<string, unknown>) => Reply;
@@ -194,7 +202,10 @@ describe('the open leaderboard', () => {
     const finish = (id: string, highScore: number, season = 202612) => live.get('runFinished')!({ id, username: id, xp: 1, highScore, season });
     return { app, scores, finish };
   }
-  beforeEach(() => live.clear());
+  beforeEach(() => {
+    live.clear();
+    socket.active = false;
+  });
 
   test('moves with every new run, without asking the server again', async () => {
     const season = { id: 202612, secondsLeft: 60, lastWinner: null };
@@ -216,7 +227,7 @@ describe('the open leaderboard', () => {
     const boards: Record<string, unknown> = { season: old };
     const { app, scores, finish } = await openBoard(boards);
     boards.season = { ...old, leaderboard: [entry('missed', 700), entry('a', 500)] };
-    live.get('reconnect')!();
+    live.get('connect')!();
     await vi.waitFor(() => expect(scores()).toHaveLength(2));
 
     boards.season = { season: { id: 202701, secondsLeft: 9, lastWinner: entry('missed', 700) }, leaderboard: [entry('b', 50)] };
@@ -227,7 +238,7 @@ describe('the open leaderboard', () => {
 
     app.useStore.getState().setGameState('MENU');
     finish('c', 60, 202702);
-    live.get('reconnect')!();
+    live.get('connect')!();
     expect(asked, 'nobody looks at the board now').toHaveLength(3);
   });
 

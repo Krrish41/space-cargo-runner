@@ -109,7 +109,9 @@ A season is one month in UTC. `SeasonScore` holds the best run of each pilot and
 
 An open leaderboard moves by itself: `runFinished` names the pilot, the score and the season, and the page puts the run in its place (`lib/board.ts`) without asking the server. It loads the board again after a lost connection and when a run belongs to a new season.
 
-There is one server, so the events need no Redis between several of them, and the index does what a sorted set in Redis would do.
+An event reaches only the pages that are connected to the same instance of the server. On Render there is one. If there are more, a page sees the other runs the next time it loads the board. Redis could pass the events on, but so far nothing needs it, and the index does what a sorted set in Redis would do.
+
+**A page is connected only while somebody is looking at it** (`lib/liveRuns.ts`): not in a hidden tab, and not after ten minutes without a touch or a key. Otherwise a forgotten tab would keep the server busy. After every new connection the page asks for what it missed.
 
 ### Trust
 
@@ -117,6 +119,7 @@ There is one server, so the events need no Redis between several of them, and th
 - **The pilot id opens nothing.** It used to, and it was public for a while. A pilot from that time can be taken over with it once, if there is no wallet. All withdrawals of such a pilot wait for the admin.
 - **The server believes only the steering.** It plays the run again with `sim.ts` and saves what comes out. This takes about 1 ms per minute of play.
 - **Nobody plays faster than time passes.** Every second adds one second of air time to a pilot, up to an hour. Each run uses up its length, also a refused one. A new pilot starts with one minute.
+- **Guessing is slow.** Attempts at the admin's password, new pilots per address and played-back runs per pilot are counted in the database (`HitCount`), so the limits hold for every instance of the server and after a restart. The table stores a hash, not the address. The wider limits on all other requests are counted in memory.
 - **A program that plays well is still possible.** It earns credits in real time, like a player. The payout limits below keep the damage small.
 - **A wallet is linked only with a signature** from that wallet, made in the last 10 minutes.
 

@@ -28,6 +28,21 @@ Before the build, `scripts/save-records.mjs` asks the backend for the ten best f
 
 `npm run build` runs `prisma db push`, so new tables and columns are added by the deploy. A change that would delete data stops the build; make such a change by hand. That also holds for the way back to a commit without a table that now has rows: drop the table first, or the old version is not built. `https://space-cargo-backend.onrender.com/api/health` names the commit that is running.
 
+### The backend on Vercel
+
+The backend can run on Vercel as well. The game uses the one on Render.
+
+`api/index.ts` hands the whole server to Vercel as one function, and `vercel.json` sends every request to it. The function runs in Washington, D.C. (`iad1`), next to the database in AWS US East 1. Create the project with the root directory `apps/backend`, and set the variables above with two differences:
+
+| Variable | Value |
+| :--- | :--- |
+| `DATABASE_URL` | The **pooled** connection string of Neon, because every instance opens connections of its own |
+| `DIRECT_URL` | The connection string **without** the pool. Only the build uses it, for `prisma db push` |
+
+A function runs for at most 300 seconds, and with it every live connection. The page then connects again by itself.
+
+### Admin panel
+
 The admin panel is at `#/admin`, for example `https://krrish41.github.io/space-cargo-runner/#/admin`. New pilots and large withdrawals wait there under Claims. Its overview says whether withdrawals work, for which contract, and which address signs them. The log of the backend says the same when it starts.
 
 ## Token contract

@@ -11,6 +11,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, beforeEach, mock, test } from 'node:test';
 import { ethers } from 'ethers';
+import { io as connectLive } from 'socket.io-client';
 import { autopilot, fly as flyWith } from '../../../e2e/autopilot';
 import * as shared from '../../../packages/shared/src/scoring';
 import type { LeaderboardEntry as Entry } from '../../../packages/shared/src/types';
@@ -89,7 +90,7 @@ before(async () => {
 after(() => close());
 
 beforeEach(async () => {
-  await prisma.$executeRawUnsafe('TRUNCATE "RewardClaim", "GameSession", "Ship", "User", "GameConfig" CASCADE');
+  await prisma.$executeRawUnsafe('TRUNCATE "RewardClaim", "GameSession", "Ship", "User", "GameConfig", "HitCount" CASCADE');
   const { updateGameConfig } = await import('../src/lib/config');
   await updateGameConfig({ maintenanceMode: false });
   chainNonce = 0;
@@ -842,6 +843,50 @@ test('password guessing is slowed down', async () => {
   let last = 0;
   for (let i = 0; i < 11; i += 1) last = (await post('/admin/login', { password: `guess${i}` })).status;
   assert.equal(last, 429);
+});
+
+test('the entry for Vercel is the whole server, and the limits hold for both together', async () => {
+  const { default: second } = await import('../api/index');
+  await new Promise<void>((done) => second.listen(0, '127.0.0.1', done));
+  const address = `http://127.0.0.1:${(second.address() as AddressInfo).port}`;
+  const socket = connectLive(address, { transports: ['websocket'] });
+  try {
+    await new Promise<void>((done, failed) => socket.once('connect', done).once('connect_error', failed));
+    const heard = new Promise<{ username: string }>((done) => socket.once('runFinished', done));
+    const pilot = await newPilot();
+    const { tickets } = (await post('/tickets', { count: 1 }, pilot.key)).body;
+    const send = (path: string, body: unknown, headers: Headers = {}) => fetch(`${address}/api${path}`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': `10.0.0.${ip}`, ...headers }, body: JSON.stringify(body),
+    });
+    assert.equal((await send('/user/sync', fly(tickets[0].seed, tickets[0].id).body, pilot.key)).status, 200);
+    assert.equal((await heard).username, (await stored(pilot)).username);
+
+    const guesses: number[] = [];
+    for (let i = 0; i < 11; i += 1) {
+      const password = { password: `guess${i}` };
+      guesses.push(i % 2 ? (await send('/admin/login', password)).status : (await post('/admin/login', password)).status);
+    }
+    assert.deepEqual(guesses, [...Array(10).fill(401), 429]);
+  } finally {
+    socket.disconnect();
+    second.closeAllConnections();
+    second.close();
+  }
+});
+
+test('attempts are counted in the database, each one and only for their time', async () => {
+  const { countInDatabase } = await import('../src/lib/rateLimit');
+  const count = countInDatabase('test', 300);
+  const all = await Promise.all(Array.from({ length: 20 }, () => count('10.1.2.3')));
+  assert.deepEqual(all.map((hits) => hits.count).sort((a, b) => a - b), Array.from({ length: 20 }, (_, i) => i + 1));
+  assert.ok(all.every(({ resetAt }) => Math.abs(resetAt - Date.now()) < 5000), 'the time does not depend on a time zone');
+  assert.ok(!JSON.stringify(await prisma.hitCount.findMany()).includes('10.1.2.3'), 'no address is stored');
+
+  await count('10.9.9.9');
+  await countInDatabase('other', 60_000)('10.1.2.3');
+  await new Promise((done) => setTimeout(done, 350));
+  assert.equal((await count('10.1.2.3')).count, 1, 'the same address may try again');
+  assert.equal(await prisma.hitCount.count(), 2, 'what is over is deleted');
 });
 
 test('bad input gets a clean error', async () => {

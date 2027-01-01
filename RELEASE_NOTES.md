@@ -30,6 +30,13 @@
 - Guests have short names such as "Guest 5646" instead of "guest_1787981655646".
 - The address of the token stands in one line, in a font that tells 0 from O, with a button that copies it.
 
+### On the server
+
+- The limits for the admin's password, for new pilots and for runs are counted in the database. Before, a restart of the server set them back to zero.
+- A page that nobody looks at closes its live connection. It opens it again when somebody comes back, and then loads what it missed.
+- `HitCount` is a new table. The Render build adds it.
+- The backend can also run on Vercel (`docs/deployment.md`). The game still uses the one on Render.
+
 ## 31 December 2026
 
 ### Withdrawals
