@@ -14,6 +14,7 @@
 - What glows is worth collecting, what is dark is dangerous.
 - A hit no longer turns the whole screen red. If your system asks for less motion, nothing shakes or flashes.
 - After your best run the headline is "New record", or "First place this season" if nobody is in front of you.
+- The report says what really ended the run: "out of fuel, a mine took the last of it" instead of "Catastrophic detonation".
 - On slow devices, a run no longer begins in slow motion. Until now, this lasted for the first 120 pictures after loading and after every return to the window.
 
 ### Seasons
@@ -24,6 +25,8 @@
 ### Easier to read
 
 - No text is smaller than 14 px any more, and scores, credits and amounts have at least 18 px. Every button is large enough for a thumb.
+- Missions say that they count within one run, and your best progress is still there after you close the page.
+- The guide explains the gauges at the top of a run, and on a phone it starts with touch. Power-ups have the same names there as in the run.
 - Guests have short names such as "Guest 5646" instead of "guest_1787981655646".
 - The address of the token stands in one line, in a font that tells 0 from O, with a button that copies it.
 

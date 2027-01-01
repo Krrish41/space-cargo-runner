@@ -285,5 +285,15 @@ test('a real run ends with a report that adds up', async ({ page }) => {
   const run = await flyRun(page);
   expect(run.score).toBe(run.distance + run.coins * 10 + run.cargoCollected * 25 + run.timeSurvived);
   await expect(page.locator('.run-summary-grid')).toContainText(String(run.score));
-  await expect(page.locator('.failure-reason')).toContainText('REASON');
+  await expect(page.locator('.failure-reason')).toHaveText(/^Run ended: (hull at zero|out of fuel)/);
+});
+
+test('a mine that takes the last fuel is named as that, although the hull is fine', async ({ page }) => {
+  await openGame(page);
+  await startQuietRun(page);
+  await page.evaluate(() => {
+    (window.__scr.game.scene.getScene('MainScene') as MainScene).sim!.fuel = 40;
+  });
+  await put(page, 'Mine');
+  await expect(page.locator('.failure-reason')).toHaveText('Run ended: out of fuel, a mine took the last of it.');
 });

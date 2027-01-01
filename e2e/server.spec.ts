@@ -173,7 +173,7 @@ test('the end screen puts a record first, and the first place of the season abov
   await playFor(page, 500);
   await crash(page);
   await expect(page.getByRole('heading', { name: 'New record' })).toBeVisible();
-  await expect(page.locator('.failure-reason')).toHaveText('REASON: HULL COMPROMISED');
+  await expect(page.locator('.failure-reason')).toHaveText('Run ended: hull at zero, an asteroid was the last hit.');
 });
 
 test('upgrades cost what they say, and a refused one costs nothing', async ({ page }) => {

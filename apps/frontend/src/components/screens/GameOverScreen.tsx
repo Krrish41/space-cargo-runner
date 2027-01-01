@@ -1,4 +1,5 @@
 import { Coins, Medal, Trophy, Wallet } from 'lucide-react';
+import { howItEnded } from '../../lib/ending';
 import { runQueue } from '../../lib/runQueue';
 import { formatTime } from '../../lib/format';
 import { useStore } from '../../store/useStore';
@@ -6,7 +7,7 @@ import { useWallet } from '../../wallet/walletStore';
 
 export function GameOverScreen() {
   const run = useStore((state) => state.lastRun);
-  const reason = useStore((state) => state.failureReason);
+  const ending = useStore((state) => howItEnded(state.failureReason ?? ''));
   const canWithdraw = useStore((state) => state.user.coins >= state.gameConfig.minClaimAmount);
   const walletConnected = useWallet((state) => state.address !== null);
   const online = useStore((state) => state.connection === 'online');
@@ -26,7 +27,7 @@ export function GameOverScreen() {
   return (
     <div className="crt-panel game-over-panel">
       <h2 className={`title ${record ? 'record-text' : 'emergency-text'}`}>{record ?? 'CRITICAL FAILURE'}</h2>
-      {reason && <p className={`failure-reason ${record ? 'after-record' : ''}`}>{reason}</p>}
+      {ending && <p className={`failure-reason ${record ? 'after-record' : ''}`}>Run ended: {ending}.</p>}
       <div className="run-summary-grid">
         {stats.map(([label, value]) => (
           <div key={label}>

@@ -63,13 +63,14 @@ Score = metres + credits x 10 + cargo x 25 + seconds survived. Every 10 points g
 The Game Over screen reports:
 
 - Score, and your best one. A new record or the first place of the season is the headline.
+- How the run ended: hull at zero or out of fuel, and what took the last of it.
 - Distance.
 - Time Survived.
 - Cargo.
 - Credits.
 - Newly unlocked achievements, skins, and mission rewards.
 
-Credits, XP, best score, and upgrades are kept by the server. Settings, achievements, skins, and completed missions are kept in the browser.
+Credits, XP, best score, and upgrades are kept by the server. Settings, achievements, skins, and missions are kept in the browser.
 
 ## Leaderboard
 
@@ -94,7 +95,7 @@ The Records screen includes achievements and mission progress:
 - 500m run.
 - 10 cargo in one run.
 - 60 second survival.
-- Mission targets for distance, cargo, and survival time. Each mission pays its reward once.
+- Mission targets for distance, cargo, and survival time. Each counts within one run, the best one so far is shown, and the reward is paid once.
 
 ### Hangar
 
