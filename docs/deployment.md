@@ -3,7 +3,7 @@
 | Part | Runs on | Published by |
 | :--- | :--- | :--- |
 | Game (`apps/frontend`) | GitHub Pages | Every push to `main`, after all tests have passed (`.github/workflows/deploy.yml`) |
-| Backend (`apps/backend`) | Render | Every push to `main` |
+| Backend (`apps/backend`) | Vercel | Every push to `main` |
 | Database | Neon PostgreSQL | The backend build applies changes in `schema.prisma` |
 | Token contract (`packages/contracts`) | SecureChain, chain 34 | By hand, see below |
 
@@ -17,33 +17,29 @@ Before the build, `scripts/save-records.mjs` asks the backend for the ten best f
 
 ## Backend
 
+`api/index.ts` hands the whole server to Vercel as one function, and `vercel.json` sends every request to it. The function runs in Washington, D.C. (`iad1`), next to the database in AWS US East 1. The project has the root directory `apps/backend` and these variables:
+
 | Variable | Value |
 | :--- | :--- |
-| `DATABASE_URL` | Connection string of the PostgreSQL database |
+| `DATABASE_URL` | The **pooled** connection string of Neon, because every instance opens connections of its own |
+| `DIRECT_URL` | The connection string **without** the pool. Only the build uses it, for `prisma db push` |
 | `ADMIN_PASSWORD` | Password of the admin panel. Without it and the next one, the panel stays closed |
 | `ADMIN_TOKEN_SECRET` | A long random text that signs the admin's login |
 | `GAME_SERVER_PRIVATE_KEY` | Key that signs the withdrawals. Its address must have `GAME_SERVER_ROLE` in the contract. Use a new key that holds no money, never the one of your own wallet |
 | `CHAIN_ID` | 34 |
 | `RPC_URL` | `https://mainnet-rpc.scai.network` |
 
-`npm run build` runs `prisma db push`, so new tables and columns are added by the deploy. A change that would delete data stops the build; make such a change by hand. That also holds for the way back to a commit without a table that now has rows: drop the table first, or the old version is not built. `https://space-cargo-backend.onrender.com/api/health` names the commit that is running.
-
-### The backend on Vercel
-
-The backend can run on Vercel as well. The game uses the one on Render.
-
-`api/index.ts` hands the whole server to Vercel as one function, and `vercel.json` sends every request to it. The function runs in Washington, D.C. (`iad1`), next to the database in AWS US East 1. Create the project with the root directory `apps/backend`, and set the variables above with two differences:
-
-| Variable | Value |
-| :--- | :--- |
-| `DATABASE_URL` | The **pooled** connection string of Neon, because every instance opens connections of its own |
-| `DIRECT_URL` | The connection string **without** the pool. Only the build uses it, for `prisma db push` |
+The build runs `prisma db push`, so new tables and columns are added by the deploy. A change that would delete data stops the build; make such a change by hand. That also holds for the way back to a commit without a table that now has rows: drop the table first, or the old version is not built. `https://space-cargo-api.vercel.app/api/health` names the commit that is running.
 
 A function runs for at most 300 seconds, and with it every live connection. The page then connects again by itself.
 
+### The backend as an ordinary server
+
+Until January 2027 the backend ran on Render, and it still can, there or on any other host with Node.js. Root directory `apps/backend`, build command `npm run build`, start command `npm start`. It needs the variables above without `DIRECT_URL`, and `DATABASE_URL` may be the address without the pool.
+
 ### Admin panel
 
-The admin panel is at `#/admin`, for example `https://krrish41.github.io/space-cargo-runner/#/admin`. New pilots and large withdrawals wait there under Claims. Its overview says whether withdrawals work, for which contract, and which address signs them. The log of the backend says the same when it starts.
+The admin panel is at `#/admin`, for example `https://krrish41.github.io/space-cargo-runner/#/admin`. New pilots and large withdrawals wait there under Claims. Its overview says whether withdrawals work, for which contract, and which address signs them.
 
 ## Token contract
 

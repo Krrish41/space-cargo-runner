@@ -65,7 +65,7 @@ npm run dev:backend
 
 ## Limits
 
-- The free server sleeps after 15 minutes without a visitor and needs [about a minute](https://render.com/docs/free) to start again. Until then you see the records from your last visit. After 10 runs without contact you fly practice runs that give no credits.
+- The free server sleeps when nobody visits. After 20 quiet minutes, its first leaderboard took 2.2 to 4.8 seconds (five measurements over the internet on 1 January 2027). Until then you see the records from your last visit. After 10 runs without contact you fly practice runs that give no credits.
 - A program that steers well can still earn credits, but only as fast as time passes. Daily limits and a check by the admin keep the damage small.
 - Achievements, skins and settings stay in one browser.
 - The wallet part was tried with MetaMask for Chrome and for Android, not on an iPhone.

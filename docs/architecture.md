@@ -1,6 +1,6 @@
 # System Architecture
 
-The game is a static site on GitHub Pages. A backend on Render keeps pilots, runs, the leaderboard, and token withdrawals. The game works without the backend and catches up when it answers.
+The game is a static site on GitHub Pages. A backend on Vercel keeps pilots, runs, the leaderboard, and token withdrawals. The game works without the backend and catches up when it answers.
 
 ```text
 React screens     <-->  Zustand store  <-->  Phaser scene
@@ -63,7 +63,7 @@ The field is fixed when a run starts. If the window changes during the run, the 
 
 ## Playing without the server
 
-The free Render server sleeps after 15 minutes without a request. According to Render it then needs [about one minute](https://render.com/docs/free) to start.
+The free server and its database sleep when nobody plays, and a server can always be unreachable. So nobody waits for it:
 
 1. The game shows the profile from the last visit at once.
 2. Each run uses up a ticket: an id and a random seed from the server. The browser keeps 10 of them. With no ticket left, the run is a practice run and gives no credits. Somebody who has never reached the server needs no ticket, because the server accepts such runs in a pilot's first 10 minutes.
@@ -102,12 +102,12 @@ A season is one month in UTC. `SeasonScore` holds the best run of each pilot and
 
 - **A run is entered in the same transaction that saves it.** A better one replaces it, a worse one changes nothing.
 - **Nothing runs when a month ends.** The next run gets the next number, so the server may sleep through the change.
-- **At its start the server fills in what is missing** for this month and the last one, from the saved runs. That also brought in the runs from before seasons existed.
+- **An ordinary server process fills in what is missing** for this month and the last one when it starts (`src/index.ts`). That brought in the runs from before seasons existed. On Vercel nothing does this, and nothing has to, because every run since then is entered when it is saved.
 - **If the admin deletes a run,** the best of that pilot's other runs in the month takes its place. A banned pilot is not shown.
 
 An open leaderboard moves by itself: `runFinished` names the pilot, the score and the season, and the page puts the run in its place (`lib/board.ts`) without asking the server. It loads the board again after a lost connection and when a run belongs to a new season.
 
-An event reaches only the pages that are connected to the same instance of the server. On Render there is one. If there are more, a page sees the other runs the next time it loads the board. Redis could pass the events on, but so far nothing needs it, and the index does what a sorted set in Redis would do.
+An event reaches only the pages that are connected to the same instance of the server. There can be several, and then a page sees the other runs the next time it loads the board. Redis could pass the events on, but so far nothing needs it, and the index does what a sorted set in Redis would do.
 
 **A page is connected only while somebody is looking at it** (`lib/liveRuns.ts`): not in a hidden tab, and not after ten minutes without a touch or a key. Otherwise a forgotten tab would keep the server busy. After every new connection the page asks for what it missed.
 
@@ -130,7 +130,7 @@ The game asks the wallet for as little as possible, and only after a tap. MetaMa
 - **Another account in the wallet** never takes over the pilot by itself. The game asks which one to keep.
 - **During a run** the game asks nothing.
 
-The rules of a run, the score and wallet-message formulas, and the address of the token contract exist twice, once for the game and once in the backend, because Render builds the backend folder on its own. An API test compares them.
+The rules of a run, the score and wallet-message formulas, and the address of the token contract exist twice, once for the game and once in the backend, because the backend folder is built on its own. An API test compares them.
 
 ### Withdrawals
 

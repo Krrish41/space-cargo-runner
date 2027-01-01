@@ -66,7 +66,7 @@ The GitHub Pages workflow deploys `apps/frontend/dist`.
 For production Pages builds, the deploy workflow sets:
 
 ```env
-VITE_BACKEND_URL=https://space-cargo-backend.onrender.com
+VITE_BACKEND_URL=https://space-cargo-api.vercel.app
 ```
 
 For local development, the frontend defaults to:

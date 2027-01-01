@@ -28,7 +28,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   }).catch(() => {
-    throw new Error("Can't reach the server. If it was asleep, it can take a minute to start. Try again.");
+    throw new Error("Can't reach the server. Try again in a moment.");
   });
 
   const body = (await response.json().catch(() => null)) as (T & { error?: string }) | null;

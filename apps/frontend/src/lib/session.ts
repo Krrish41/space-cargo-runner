@@ -13,7 +13,7 @@ import type { Ticket } from './tickets';
 /**
  * Everything that talks to the server.
  *
- * The free server sleeps when nobody plays and needs about a minute to wake up.
+ * The free server sleeps when nobody plays and needs a moment to wake up.
  * So nothing here blocks the game: the player starts at once with the profile from
  * the last visit, and finished runs wait in the run queue until they are accepted.
  */

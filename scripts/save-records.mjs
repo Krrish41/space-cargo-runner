@@ -2,14 +2,14 @@
  * Asks the server for the best flights and saves them for the page, so a first visit has something
  * to show while the free server wakes up. The page prints the date of the file next to them.
  *
- * node scripts/save-records.mjs https://space-cargo-backend.onrender.com
+ * node scripts/save-records.mjs https://space-cargo-api.vercel.app
  *
  * Without an answer no file is written, and the page is built without records.
  */
 import { writeFile } from 'node:fs/promises';
 
 const FILE = new URL('../apps/frontend/src/records.json', import.meta.url);
-/** The server may be asleep and then needs about a minute. */
+/** The server may be asleep. Nobody waits for this page, so it gets plenty of time. */
 const PATIENCE_MS = 150_000;
 
 const server = process.argv[2];

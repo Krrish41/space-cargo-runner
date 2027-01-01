@@ -39,13 +39,13 @@ jobs:
 
       # A first visit shows these while the free server wakes up. The page also works without them.
       - name: Save the current records for the page
-        run: node scripts/save-records.mjs https://space-cargo-backend.onrender.com
+        run: node scripts/save-records.mjs https://space-cargo-api.vercel.app
         continue-on-error: true
 
       - name: Build Frontend
         run: npm run build --workspace frontend
         env:
-          VITE_BACKEND_URL: "https://space-cargo-backend.onrender.com"
+          VITE_BACKEND_URL: "https://space-cargo-api.vercel.app"
 
       - name: Setup Pages
         uses: actions/configure-pages@v6

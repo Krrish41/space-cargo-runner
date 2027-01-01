@@ -1,4 +1,4 @@
-const PROD_BACKEND = 'https://space-cargo-backend.onrender.com';
+const PROD_BACKEND = 'https://space-cargo-api.vercel.app';
 
 function resolveBackendUrl(): string {
   const fromEnv = import.meta.env.VITE_BACKEND_URL as string | undefined;
@@ -12,5 +12,5 @@ function resolveBackendUrl(): string {
 
 export const BACKEND_URL = resolveBackendUrl();
 
-/** The free server needs up to a minute to wake up. After this time nothing comes any more. */
+/** A sleeping server needs a few seconds, and in the worst case much longer. After this time nothing comes any more. */
 export const ANSWER_TIMEOUT_MS = 90_000;
