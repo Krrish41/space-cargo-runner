@@ -14,6 +14,10 @@ async function main() {
   const { prisma } = await import('../../apps/backend/src/lib/prisma');
   const { enterRuns, fillSeasons, seasonBoard } = await import('../../apps/backend/src/lib/seasons');
 
+  // The last moment of a month: on its first days a board is almost empty, and quick to read in every way.
+  const now = new Date(`${new Date().toISOString().slice(0, 7)}-01T00:00:00Z`);
+  now.setTime(now.getTime() - 1);
+
   await prisma.$executeRaw`TRUNCATE "User" CASCADE`;
   await prisma.$executeRaw`
     INSERT INTO "User" ("id", "username", "usernameLowercase", "updatedAt")
@@ -21,13 +25,12 @@ async function main() {
   // Most runs are short and few are very good.
   await prisma.$executeRaw`
     INSERT INTO "GameSession" ("id", "userId", "distance", "score", "createdAt")
-    SELECT gen_random_uuid(), 'pilot-' || (1 + floor(random() * ${PILOTS}::int))::int, 500, (1 + random() ^ 3 * 40000)::int, now() - random() * ${MONTHS}::int * interval '30 days'
+    SELECT gen_random_uuid(), 'pilot-' || (1 + floor(random() * ${PILOTS}::int))::int, 500, (1 + random() ^ 3 * 40000)::int, ${now}::timestamp - random() * ${MONTHS}::int * interval '30 days'
     FROM generate_series(1, ${RUNS}::int)`;
   await enterRuns(prisma, Prisma.sql`true`);
   await prisma.$executeRawUnsafe('VACUUM ANALYZE');
   const scores = await prisma.seasonScore.count();
 
-  const now = new Date();
   const month = (later: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + later));
   const bestFromRuns = (from: Date, to: Date, limit: number) => prisma.$queryRaw<{ username: string; score: number }[]>`
     SELECT u."username", max(s."score") AS "score" FROM "GameSession" s JOIN "User" u ON u."id" = s."userId"
@@ -77,7 +80,7 @@ async function main() {
 | From \`SeasonScore\`, without its index | ${withoutIndex} |
 | From \`SeasonScore\`, with its index | ${withIndex} |
 
-One read is the ten best pilots of this month and the winner of the last one, asked by the code of the server. The first number is the median of ${READS} reads (30 for the two slow ways), and nine of ten reads lie in the range behind it. The database held ${size} from ${MONTHS * 30} days, which gives ${scores.toLocaleString('en')} rows in \`SeasonScore\`. The runs are made up. Entering the runs of two months again, as the server does when it starts, took ${fill} seconds.
+One read is the ten best pilots of a full month and the winner of the month before, asked by the code of the server. The first number is the median of ${READS} reads (30 for the two slow ways), and nine of ten reads lie in the range behind it. The database held ${size} from ${MONTHS * 30} days, which gives ${scores.toLocaleString('en')} rows in \`SeasonScore\`. The runs are made up. Entering the runs of two months again, as the server does when it starts, took ${fill} seconds.
 
 Measured on ${today()} by \`scripts/measure/leaderboard.ts\`: ${computer()}, ${version} in Docker. Before it started, the processor was ${load} busy.`,
   );

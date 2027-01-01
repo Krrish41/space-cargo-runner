@@ -14,13 +14,17 @@ const SERVER = `http://127.0.0.1:${MEASURE_BACKEND_PORT}`;
 
 interface Pilot {
   key: string;
+  address: string;
   id: string;
   publicId: string;
 }
 
-async function post<T>(path: string, body: unknown, key: string): Promise<T> {
+/** Every pilot has an address of their own, like real players. The server limits the requests of each address. */
+async function post<T>(path: string, body: unknown, { key, address }: Pick<Pilot, 'key' | 'address'>): Promise<T> {
   const response = await fetch(`${SERVER}/api${path}`, {
-    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify(body),
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${key}`, 'x-forwarded-for': address },
+    body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error(`${path}: ${response.status} ${await response.text()}`);
   return response.json() as Promise<T>;
@@ -41,9 +45,9 @@ async function main() {
     }
     const pilots: Pilot[] = [];
     for (let i = 0; i < PILOTS; i += 1) {
-      const key = crypto.randomBytes(32).toString('base64url');
-      const { user } = await post<{ user: Pilot }>('/auth', {}, key);
-      pilots.push({ ...user, key });
+      const sender = { key: crypto.randomBytes(32).toString('base64url'), address: `10.0.0.${i + 1}` };
+      const { user } = await post<{ user: Pilot }>('/auth', {}, sender);
+      pilots.push({ ...user, ...sender });
     }
     // Room for runs that were flown in no time.
     await prisma.user.updateMany({ data: { airtimeSeconds: 3600 } });
@@ -56,7 +60,7 @@ async function main() {
       const everyone: number[] = [];
       const sending: number[] = [];
       for (const pilot of pilots) {
-        const { tickets: [ticket] } = await post<{ tickets: { id: string; seed: number }[] }>('/tickets', { count: 1 }, pilot.key);
+        const { tickets: [ticket] } = await post<{ tickets: { id: string; seed: number }[] }>('/tickets', { count: 1 }, pilot);
         const setup = { rules: RULES_VERSION, seed: ticket.seed, width: 1280, height: 800, shieldLevel: 1, fuelLevel: 1, gold: false };
         const { ticks, steering } = fly({ ...setup, speedScale: 1, spawnScale: 1 });
         const heard = Promise.all(sockets.map((socket) => new Promise<number>((done) => {
@@ -65,7 +69,7 @@ async function main() {
           });
         })));
         const start = performance.now();
-        await post('/user/sync', { ...setup, runId: ticket.id, ticks, steering }, pilot.key);
+        await post('/user/sync', { ...setup, runId: ticket.id, ticks, steering }, pilot);
         const times = await heard;
         everyone.push(Math.max(...times) - start);
         sending.push(Math.max(...times) - Math.min(...times));

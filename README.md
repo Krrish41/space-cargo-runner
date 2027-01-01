@@ -25,9 +25,10 @@ A space arcade game for the browser. You steer a cargo ship through asteroids, m
 ## Measured
 
 - <!-- replay -->Of 12,000 honest runs, flown by a test pilot in 3 browsers, the server refused 0 and gave 0 another score. Of 84,000 runs that were changed afterwards it refused 79,659. Only 421 got a higher score, each with steering that really leads there.<!-- /replay -->
-<!-- live --><!-- /live --><!-- leaderboard --><!-- /leaderboard -->
+- <!-- live -->With 500 players connected, all of them have a new score 39 ms after the run was sent (on one computer, so without the way through the internet).<!-- /live -->
+- <!-- leaderboard -->With 1,000,000 runs of 50,000 pilots in the database, reading the season board takes 3.5 ms. Working it out from the runs each time takes 151 ms.<!-- /leaderboard -->
 
-[docs/measurements.md](docs/measurements.md) says how, on which computer and when. The script writes this line itself.
+[docs/measurements.md](docs/measurements.md) says how, on which computer and when. The scripts write these lines themselves.
 
 ## How it is built
 
