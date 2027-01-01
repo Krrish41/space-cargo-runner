@@ -139,9 +139,12 @@ export class MainScene extends Phaser.Scene {
 
     this.resetShip();
     this.setUpInput();
-    // A flash needs a graphics program of its own. Building it now, with a fade from the colour of
-    // the sky, keeps the first hit in a run from stopping the game for a moment.
-    this.cameras.main.flash(300, 5, 8, 20);
+    // A flash needs a graphics program of its own. Building it now, behind the menu, keeps the first
+    // hit in a run from stopping the game for a moment. It lasts until it was really drawn: on a slow
+    // device the first picture takes longer than any short flash.
+    const { main } = this.cameras;
+    main.flash(Infinity, 5, 8, 20);
+    this.events.once(Phaser.Scenes.Events.RENDER, () => main.flashEffect.reset());
 
     this.scale.on(Phaser.Scale.Events.RESIZE, this.onResize, this);
     this.game.events.on(Phaser.Core.Events.HIDDEN, this.onHidden, this);

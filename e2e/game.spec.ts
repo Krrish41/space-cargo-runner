@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import type { MainScene } from '../apps/frontend/src/game/scenes/MainScene';
 import { crash, elapsed, flyRun, goOnline, openGame, playFor, put, startQuietRun, startRun, state, test } from './helpers';
 
@@ -62,7 +63,8 @@ test('things are drawn where the rules say they are', async ({ page }) => {
   expect(Math.max(...offsets)).toBeLessThan(17);
 });
 
-test('a run needs no new graphics programs, which would stop it for a moment', async ({ page }) => {
+/** Counts the graphics programs that the game builds, without those of the hangar. */
+async function countPrograms(page: Page) {
   await page.addInitScript(() => {
     for (const { prototype } of [WebGLRenderingContext, WebGL2RenderingContext]) {
       const { linkProgram } = prototype;
@@ -73,7 +75,23 @@ test('a run needs no new graphics programs, which would stop it for a moment', a
       };
     }
   });
-  const programs = () => page.evaluate(() => Reflect.get(window, 'programs') as number);
+  return () => page.evaluate(() => Reflect.get(window, 'programs') as number);
+}
+
+test('a slow device builds its graphics programs behind the menu, too', async ({ page }) => {
+  const programs = await countPrograms(page);
+  // Every picture seems to take 400 ms longer than it does.
+  await page.addInitScript(() => {
+    const next = window.requestAnimationFrame.bind(window);
+    let late = 0;
+    window.requestAnimationFrame = (draw) => next((time) => draw(time + (late += 400)));
+  });
+  await openGame(page);
+  await expect.poll(programs).toBeGreaterThan(1);
+});
+
+test('a run needs no new graphics programs, which would stop it for a moment', async ({ page }) => {
+  const programs = await countPrograms(page);
   await openGame(page);
   await expect.poll(programs, 'they are built behind the menu').toBeGreaterThan(1);
   const before = await programs();
