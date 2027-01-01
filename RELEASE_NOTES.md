@@ -4,7 +4,7 @@
 
 ### A new start page
 
-- The ship stands in a lit hangar. Start engine flies it through the gate, and the run begins without a break.
+- The ship stands in a lit hangar. Start engine flies it through the gate and straight to its place at the bottom, where you steer it, in one movement.
 - In the ship hangar, the lights of the ship take the colour of the skin you pick.
 - The start page shows the record to beat, your own best and the time left in the season. While the free server wakes up, it shows the records from your last visit with their date, not an empty box.
 

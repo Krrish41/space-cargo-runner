@@ -1,3 +1,4 @@
+import { launch } from '../lib/launch';
 import { FRAGMENT, VERTEX } from './shader';
 
 /** Where things are in the pictures of the hangar, as a share of their width and height. */
@@ -28,7 +29,10 @@ export interface View {
 }
 
 const SHIP_SHAPE = 664 / 1020;
-const LAUNCH_MS = 1150;
+/** In the run the ship is seen from above: longer, and with other margins around its picture. */
+const SHAPE_ABOVE = 1.12;
+const WIDTH_ABOVE = 0.75;
+const LAUNCH_MS = 1250;
 const INTRO_MS = 1500;
 const SHARPEST = 1.5;
 /** If one picture takes longer than this, it is drawn with fewer pixels. */
@@ -38,6 +42,10 @@ const BLURRIEST = 0.35;
 
 const mix = (from: number, to: number, share: number) => from + (to - from) * share;
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
+const smooth = (from: number, to: number, value: number) => {
+  const share = clamp((value - from) / (to - from));
+  return share * share * (3 - 2 * share);
+};
 
 /** Only the test build may draw the hangar without a graphics chip, with ?dock in the address. */
 const ANY_COMPUTER = import.meta.env.VITE_E2E === '1' && window.location.search.includes('dock');
@@ -102,7 +110,7 @@ export class DockRenderer {
 
   show(view: View): void {
     this.view = view;
-    this.launchedAt = 0;
+    this.endLaunch();
     if (view.title && view.title.picture !== this.titlePicture) {
       this.titlePicture = view.title.picture;
       this.texture(2, 'title', view.title.picture);
@@ -122,18 +130,24 @@ export class DockRenderer {
     this.pointer.toY = y;
   }
 
-  /** Flies out through the gate. The canvas is empty at the end. */
+  /** Flies out through the gate, to the place of the ship in the run. The canvas is empty at the end. */
   launch(done: () => void): void {
     this.launchedAt = performance.now();
     this.onLaunched = done;
+    launch.shown = 0;
     this.start();
   }
 
   stop(): void {
     cancelAnimationFrame(this.frame);
     this.frame = 0;
+    this.endLaunch();
+  }
+
+  private endLaunch(): void {
     this.launchedAt = 0;
     this.onLaunched = null;
+    launch.shown = 1;
   }
 
   destroy(): void {
@@ -233,16 +247,16 @@ export class DockRenderer {
     const intro = this.still ? 1 : clamp((time - this.began) / INTRO_MS);
     now.title = view.title ? mix(now.title, 1, this.still ? 1 : 1 - Math.exp(-passed / 380)) : mix(now.title, 0, share);
 
-    // The ship leaves first, then the camera follows it through the gate.
-    const ahead = clamp(flight / 0.66);
-    const away = ahead * ahead * (3 - 2 * ahead);
-    const gone = Math.pow(ahead, 1.25);
+    // The camera flies through the gate behind the ship, which drops to its place in the run on the way.
+    // That place can move, because the visitor steers already.
+    const away = smooth(0.08, 0.78, flight);
+    if (this.launchedAt) launch.shown = smooth(0.72, 0.8, flight);
     const zoom = 1 + Math.pow(flight, 2.6) * 7;
     const clock = this.still ? 8 : time / 1000;
     const bob = this.still ? 0 : Math.sin(clock * 1.3) * windowHeight * 0.006;
-    const shipX = mix(now.x - pointer.x * now.width * 0.05, gateX, away);
-    const shipY = mix(now.y + bob - pointer.y * now.width * 0.02, gateY, away) + Math.sin(ahead * Math.PI) * windowHeight * 0.02;
-    const shipNow = now.width * mix(1, 0.05, gone);
+    const shipX = mix(now.x - pointer.x * now.width * 0.05, launch.x, away);
+    const shipY = mix(now.y + bob - pointer.y * now.width * 0.02, launch.y, away);
+    const shipNow = mix(now.width, launch.size * WIDTH_ABOVE, away);
     now.thrust = flight ? Math.min(2.1, 0.32 + flight * 7) : mix(now.thrust, 0.32, share);
 
     const set = (name: string, ...values: number[]) => {
@@ -260,7 +274,7 @@ export class DockRenderer {
     set('floorAt', floor);
     set('lamp', (pointer.x * 0.5 + 0.5) * windowWidth, (pointer.y * 0.5 + 0.5) * windowHeight);
     set('shipAt', shipX, shipY);
-    set('shipSize', shipNow, shipNow * SHIP_SHAPE);
+    set('shipSize', shipNow, shipNow * mix(SHIP_SHAPE, SHAPE_ABOVE, away));
     const title = view.title?.box ?? this.titleBox;
     if (view.title) this.titleBox = view.title.box;
     set('titleAt', title.x, title.y);

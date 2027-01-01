@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { fieldFor, SHIP_MARGIN, SHIP_SIZE, Simulation, SteeringLog, TICK_MS } from 'shared';
 import type { Direction, Entity, EntityKind, SimEvent } from 'shared';
+import { launch } from '../../lib/launch';
 import { tickets } from '../../lib/tickets';
 import type { Flight } from '../../lib/tickets';
 import { useStore } from '../../store/useStore';
@@ -52,8 +53,9 @@ const HALOS: Partial<Record<EntityKind, number>> = {
   'Slow Motion': POWER_UPS['Slow Motion'].color,
 };
 
-/** The ship comes up from below in this time. Nothing can reach it that early. */
+/** The rush at the beginning of a run takes this long. Nothing can reach the ship that early. */
 const ARRIVAL_MS = 1000;
+const SHIP_LIGHT = 0.22;
 /** Where the two engines are, seen from the middle of the ship that flies up. */
 const ENGINE = { side: SHIP_SIZE * 0.1, back: SHIP_SIZE * 0.33 };
 const CALM = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -86,6 +88,10 @@ export class MainScene extends Phaser.Scene {
   /** Time that has passed but is not simulated yet, always less than one tick after an update. */
   private lag = 0;
   private hudAt = 0;
+  /** This run's ship came out of the hangar and is in its place. Otherwise it comes up from below. */
+  private fromHangar = false;
+  /** The hangar still draws the ship, or did so one frame ago. */
+  private handingOver = false;
 
   /** Size of the playing field, and the part of the world the window shows. They differ after a resize during a run. */
   private field = { width: 0, height: 0 };
@@ -118,7 +124,7 @@ export class MainScene extends Phaser.Scene {
     if (this.textures.exists(SKY)) this.sky = this.add.image(0, 0, SKY).setDepth(-3);
     this.edges = [0, 1].map(() => this.add.image(0, 0, ATLAS, 'dust-streak').setAlpha(0.35).setVisible(false));
     this.createBackground();
-    this.shipLight = this.addLight('glow').setDisplaySize(SHIP_SIZE * 2.4, SHIP_SIZE * 2.4).setAlpha(0.22);
+    this.shipLight = this.addLight('glow').setDisplaySize(SHIP_SIZE * 2.4, SHIP_SIZE * 2.4).setAlpha(SHIP_LIGHT);
     this.flames = [0, 1].map(() => this.addLight('flame').setOrigin(0.5, 0.1));
     this.ship = this.add.image(0, 0, ATLAS, 'ship');
     this.sparks = this.add.particles(0, 0, ATLAS, {
@@ -277,6 +283,7 @@ export class MainScene extends Phaser.Scene {
     this.log = new SteeringLog();
     this.lag = 0;
     this.hudAt = 0;
+    this.fromHangar = launch.shown < 1;
     this.isPlaying = true;
     this.isPaused = false;
     this.gameSound.rush(180, 2400, 1.1, 0.1);
@@ -297,6 +304,7 @@ export class MainScene extends Phaser.Scene {
     }
     if (gameState === 'PAUSED') {
       this.pauseWorld();
+      this.takeOver();
       return;
     }
     if (gameState !== 'PLAYING') {
@@ -316,6 +324,7 @@ export class MainScene extends Phaser.Scene {
     }
     this.scrollBackground(time, delta, this.sim.worldSpeed * (1 + 7 * this.arrival(this.sim) ** 2));
     this.draw(this.sim, this.lag / TICK_MS);
+    this.takeOver();
     this.showStatus(this.sim, time);
     if (this.sim.over) this.gameOver(this.sim);
   }
@@ -362,11 +371,26 @@ export class MainScene extends Phaser.Scene {
     return CALM.matches ? 0 : Math.max(0, 1 - sim.elapsedMs / ARRIVAL_MS);
   }
 
+  /** Tells the hangar where its ship has to go, and hides this one until it is there. Also in a pause, because the launch goes on then. */
+  private takeOver() {
+    const scale = this.cameras.main.zoom * this.scale.zoom;
+    launch.x = (this.ship.x - this.view.left) * scale;
+    launch.y = (this.ship.y - this.view.top) * scale;
+    launch.size = SHIP_SIZE * scale;
+    if (launch.shown < 1) {
+      this.fromHangar = true;
+      this.handingOver = true;
+    } else if (this.handingOver) this.handingOver = false;
+    else return;
+    for (const part of [this.ship, ...this.flames]) part.setAlpha(launch.shown);
+    this.shipLight.setAlpha(SHIP_LIGHT * launch.shown);
+  }
+
   /** Draws the field between the last two ticks, so it moves smoothly on every kind of screen. */
   private draw(sim: Simulation, share: number) {
-    // The ship shoots a little past its place and falls back into it.
     const arrival = this.arrival(sim);
-    const below = 260 * (2.7 * arrival ** 3 - 1.7 * arrival ** 2);
+    // Without the hangar, the ship shoots up from below, a little past its place, and falls back into it.
+    const below = this.fromHangar ? 0 : 260 * (2.7 * arrival ** 3 - 1.7 * arrival ** 2);
     this.ship.setPosition(lerp(sim.lastShipX, sim.shipX, share), sim.shipY + below).setAngle(-90 + sim.direction * 6);
     this.paintShip(sim);
     this.drawEngines(sim, arrival);

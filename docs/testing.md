@@ -36,7 +36,7 @@ The API tests empty every table first. They never read `DATABASE_URL` from your 
 
 The tests in `e2e/` use a separate build (`dist-e2e`, made with `VITE_E2E=1`). Only that build has `window.__scr`, which gives a test the running game and the store. The published site does not have it.
 
-- `dock.spec.ts`: the start page while the server sleeps, with saved, fresh, outdated and damaged records; the hangar without a graphics chip and with reduced motion; the launch and the way back.
+- `dock.spec.ts`: the start page while the server sleeps, with saved, fresh, outdated and damaged records; the hangar without a graphics chip and with reduced motion; the launch, that the ship of the run takes over in its place, also in a pause, and the way back.
 - `game.spec.ts`: steering, HUD, drawing, pause, resizing, crash and restart, that a run needs no new graphics programs, and that a locked ship does not look like a button.
 - `server.spec.ts`: real runs, flown by `autopilot.ts`, are accepted and credited once, also after a lost answer or a sleeping server; a new release during a run, tickets, upgrades, a leaderboard that moves while it is open, live feed, admin panel, damaged data in the browser.
 - `wallet.spec.ts`: linking and withdrawing with a fake wallet that signs with a real key. It copies what real ones do: MetaMask that does not know the network, the MetaMask app on Android that appears late, another account, a second wallet in the same browser, one that never answers, an iPad that says it is a Mac, a MacBook with a touch screen. Also a token contract that is missing or was replaced. No request reaches the real chain.
@@ -44,7 +44,7 @@ The tests in `e2e/` use a separate build (`dist-e2e`, made with `VITE_E2E=1`). O
 - `readable.spec.ts`: every screen and state on a computer, a small laptop, a phone, and a phone held sideways. No text under 14 px, no result under 17 px, nothing to tap under 44 x 44 px, nothing cut off or taller than the screen, equal heights in a row. It saves a picture of each state in `test-results`, to be looked at.
 - `mobile.spec.ts`: touch, sound, and that every button can be reached and no text runs off the screen. It does this on small phones, phones with a notch, both also held sideways, and on a tablet. The test writes the notch and the toolbar of the browser into the styles, because a computer has neither.
 
-A browser without a graphics chip, as on GitHub, gets the still pictures of the hangar. Add `?dock` to the address of the test build to have the scene drawn there anyway. That is slow, so only one test does it.
+A browser without a graphics chip, as on GitHub, gets the still pictures of the hangar. Add `?dock` to the address of the test build to have the scene drawn there anyway. That is slow, so only the tests of the launch do it.
 
 ### iPhones
 

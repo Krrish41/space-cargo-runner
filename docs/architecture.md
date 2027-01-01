@@ -22,6 +22,7 @@ React screens     <-->  Zustand store  <-->  Phaser scene
 | `packages/shared/src/sim.ts` | The rules of a run: movement, spawning, collisions, fuel, power-ups |
 | `game/scenes/MainScene.ts` | Plays `sim.ts`, draws it, and records the steering |
 | `store/useStore.ts` | State shared by the game and the UI |
+| `lib/launch.ts` | Where the ship of the run is, so that the ship from the hangar flies there |
 | `lib/session.ts` | Sign-in, retries, sending runs, upgrades, wallet link |
 | `lib/runQueue.ts` | Finished runs that the server has not confirmed yet |
 | `lib/savedBoards.ts` | The last leaderboards, shown until the server answers |
@@ -47,7 +48,7 @@ The start page and the ship hangar stand in front of one scene. `dock/` draws it
 
 - **The page says where things belong.** An element with `data-dock="ship"` or `data-dock="title"` keeps the place free, and the scene draws the ship or the name there. The heading stays in the page as text, for screen readers.
 - **Below it lie the same pictures as plain images.** They are visible until the scene is ready, and stay if the browser has no WebGL or no graphics chip, or if the scene is too slow even at a third of its resolution.
-- **The launch is only a picture.** The run starts at once behind it and shows itself when the ship has left the gate. The scene then stops drawing.
+- **The launch is only a picture.** The run starts at once behind it. The camera flies through the gate, and the ship goes straight to its place at the bottom of the run. `MainScene` says in `lib/launch.ts` where that place is, also while the player steers already, and shows its own ship as soon as the hangar's ship is there. Then the scene stops drawing. Without the drawn hangar, the ship comes up from below.
 - **With reduced motion** it is drawn once and stands still, and a run starts without the flight.
 
 The hangar and the ship were made with an image generator.

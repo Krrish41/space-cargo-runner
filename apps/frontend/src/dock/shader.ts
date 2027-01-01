@@ -144,8 +144,8 @@ void main() {
   light *= (1.0 - dot(corner, corner) * 0.75) * (1.0 - dim);
   light += (hash(p + fract(time)) - 0.5) / 160.0;
 
-  // On the way out, the sky of the game takes over.
-  float end = 1.0 - smoothstep(0.66, 1.0, launch);
+  // On the way out, the sky of the game takes over, and then its ship.
+  float end = 1.0 - smoothstep(0.8, 1.0, launch);
   float seen = (1.0 - open * smoothstep(0.05, 0.4, launch)) * end;
   gl_FragColor = vec4(clamp(light, 0.0, 1.0) * seen + flames * end * (1.0 - dim), seen);
 }`;

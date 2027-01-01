@@ -1,7 +1,8 @@
 /** The start page: the ship in its hangar, the launch, and what there is to see while the server sleeps. */
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { API, goOnline, openGame, sleepServer, startRun, state, test } from './helpers';
+import type { MainScene } from '../apps/frontend/src/game/scenes/MainScene';
+import { API, goOnline, openGame, sleepServer, startRun, state, test, waitForScene } from './helpers';
 
 const BOARD = [{ id: 'a', username: 'Ada', highScore: 22_117 }, { id: 'b', username: 'Nova', highScore: 16_071 }];
 const board = (page: Page) => page.getByRole('region', { name: 'Live feed' });
@@ -82,10 +83,39 @@ test('the ship flies out of the drawn hangar, and it is there again after the ru
   await page.goto('./?dock');
   await expect(page.locator('.dock-drawn')).toHaveCount(1, { timeout: 30_000 });
   await expect(page.getByRole('heading', { level: 1 })).toHaveCSS('color', 'rgba(0, 0, 0, 0)');
+  await waitForScene(page);
+  // The ship of the run stays hidden in its place until the one from the hangar is there. It doesn't come up from below.
+  await page.evaluate(() => {
+    const scene = window.__scr.game.scene.getScene('MainScene') as MainScene;
+    const seen: { hidden: boolean; away: number }[] = [];
+    Object.assign(window, { seen });
+    scene.events.on('postupdate', () => {
+      if (scene.sim) seen.push({ hidden: scene.ship.alpha < 1, away: scene.ship.y - scene.sim.shipY });
+    });
+  });
   await startRun(page);
   await expect(page.locator('.dock')).toBeHidden({ timeout: 15_000 });
+  await page.waitForFunction(() => (window as unknown as { seen: { hidden: boolean }[] }).seen.at(-1)?.hidden === false);
+  const seen = await page.evaluate(() => (window as unknown as { seen: { hidden: boolean; away: number }[] }).seen);
+  expect(seen[0].hidden).toBe(true);
+  expect(seen.every(({ away }) => away === 0)).toBe(true);
+  // Once it shows, it stays.
+  expect(seen.slice(seen.findIndex(({ hidden }) => !hidden)).every(({ hidden }) => !hidden)).toBe(true);
+
   await page.evaluate(() => window.__scr.store.getState().setGameState('MENU'));
   await expect(page.locator('.dock canvas')).toBeVisible();
+});
+
+test('a pause during the launch does not lose the ship', async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 480, height: 520 });
+  await page.goto('./?dock');
+  await expect(page.locator('.dock-drawn')).toHaveCount(1, { timeout: 30_000 });
+  await startRun(page);
+  await page.evaluate(() => window.__scr.store.getState().togglePause());
+  await expect(page.locator('.dock')).toBeHidden({ timeout: 15_000 });
+  await page.waitForFunction(() => (window.__scr.game.scene.getScene('MainScene') as MainScene).ship.alpha === 1);
+  expect(await state(page, (s) => s.gameState)).toBe('PAUSED');
 });
 
 test('pictures that arrive late do not disturb a run', async ({ page }) => {
