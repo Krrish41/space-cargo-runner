@@ -54,6 +54,7 @@ interface Mission {
   label: string;
   target: number;
   reward: string;
+  /** The best single run so far. Runs do not add up. */
   progress: number;
   completed: boolean;
 }
@@ -190,7 +191,9 @@ export const useStore = create<GameState>((set, get) => ({
   })),
   missions: MISSIONS.map(({ id, label, target, reward }) => {
     const completed = storage.get(`mission:${id}`) === 'true';
-    return { id, label, target, reward, completed, progress: completed ? target : 0 };
+    const best = Number(storage.get(`missionBest:${id}`));
+    // A damaged number counts as none.
+    return { id, label, target, reward, completed, progress: completed ? target : best > 0 && best < target ? best : 0 };
   }),
   shipSkins: SKINS.map(({ id, name, color, unlock }) => ({
     id, name, color, unlock, unlocked: id === 'standard' || storage.get(`skin:${id}`) === 'true',
@@ -254,7 +257,10 @@ export const useStore = create<GameState>((set, get) => ({
     const missions = state.missions.map((mission) => {
       if (mission.completed || !counts) return mission;
       const progress = Math.max(mission.progress, missionProgress(mission.id, run));
-      if (progress < mission.target) return { ...mission, progress };
+      if (progress < mission.target) {
+        storage.set(`missionBest:${mission.id}`, String(progress));
+        return { ...mission, progress };
+      }
       const rule = MISSIONS.find((item) => item.id === mission.id);
       storage.set(`mission:${mission.id}`, 'true');
       bonusCoins += rule?.bonusCoins ?? 0;

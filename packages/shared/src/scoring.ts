@@ -28,9 +28,9 @@ export interface MissionRule {
 
 /** Each bonus is paid once per pilot, on the first run that reaches the target. */
 export const MISSIONS: readonly MissionRule[] = [
-  { id: 'mission-distance', label: 'Run 750m', target: 750, reward: '+75 XP', bonusCoins: 0, bonusXp: 75 },
-  { id: 'mission-cargo', label: 'Secure 12 cargo', target: 12, reward: '+120 credits', bonusCoins: 120, bonusXp: 0 },
-  { id: 'mission-survive', label: 'Survive 90s', target: 90, reward: 'Void Ace skin', bonusCoins: 0, bonusXp: 0 },
+  { id: 'mission-distance', label: '750m in one run', target: 750, reward: '+75 XP', bonusCoins: 0, bonusXp: 75 },
+  { id: 'mission-cargo', label: '12 cargo in one run', target: 12, reward: '+120 credits', bonusCoins: 120, bonusXp: 0 },
+  { id: 'mission-survive', label: '90s in one run', target: 90, reward: 'Void Ace skin', bonusCoins: 0, bonusXp: 0 },
 ];
 
 export function missionProgress(id: MissionId, run: RunTotals): number {

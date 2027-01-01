@@ -118,9 +118,9 @@ The Game Over screen is a performance recap:
 
 Missions give visible targets:
 
-- Run 750m.
-- Secure 12 cargo.
-- Survive 90 seconds.
+- 750m in one run.
+- 12 cargo in one run.
+- 90 seconds in one run.
 
 ### Hangar
 

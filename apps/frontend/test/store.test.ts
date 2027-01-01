@@ -53,6 +53,19 @@ describe('a run', () => {
     expect(second.useStore.getState().lastRun?.bonuses).toEqual([]);
   });
 
+  test('leaves its best progress on the missions, also after a reload', async () => {
+    const progress = async () => (await loadApp()).useStore.getState().missions.map((mission) => mission.progress);
+    (await loadApp()).play({ distance: 300, cargoCollected: 4, timeSurvived: 35 });
+    expect(await progress()).toEqual([300, 4, 35]);
+    // A mission counts one run, so a second one does not add to the first.
+    (await loadApp()).play({ distance: 200, cargoCollected: 5, timeSurvived: 20 });
+    expect(await progress()).toEqual([300, 5, 35]);
+    for (const damaged of ['many', '-3', '99999', 'Infinity']) {
+      items.set('missionBest:mission-cargo', damaged);
+      expect((await progress())[1]).toBe(0);
+    }
+  });
+
   test('that does not count gives nothing and keeps the missions open', async () => {
     const { useStore, runQueue, play } = await loadApp();
     play({ distance: 900, coins: 200, cargoCollected: 12 }, false);
