@@ -21,6 +21,14 @@ test('the menu fits a phone and nothing is cut off sideways', async ({ page }) =
   }
 });
 
+test('the guide of a phone is about touch, and says what the signs in a run mean', async ({ page }) => {
+  await openGame(page);
+  await page.getByRole('button', { name: 'Guide' }).tap();
+  await expect(page.locator('.manual-gauges')).toHaveText(/hull.*fuel.*rank.*distance.*credits.*score/);
+  await expect(page.getByText(/Hold the left or right half of the screen to steer/)).toBeVisible();
+  await expect(page.getByText(/Arrow keys/)).toHaveCount(0);
+});
+
 test('the longest names and scores fit on the leaderboard of the smallest phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   const wide = 'W'.repeat(20);

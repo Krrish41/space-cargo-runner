@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { HelpCircle, Medal, Palette, Rocket, Settings, Trophy, Wallet } from 'lucide-react';
+import { TOUCH } from '../../lib/device';
 import { formatDay, formatTimeLeft, pilotName, seasonName, seasonNow } from '../../lib/format';
 import { storage } from '../../lib/storage';
 import { useStore } from '../../store/useStore';
 
 const TUTORIAL_KEY = 'tutorialSeen';
-const TOUCH = window.matchMedia('(pointer: coarse)').matches;
 /** Runs older than this are not news any more. */
 const NEWS_MS = 86_400_000;
 

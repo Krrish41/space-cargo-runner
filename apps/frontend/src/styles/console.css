@@ -501,6 +501,20 @@ button.unlock-callout:hover {
   color: #e0e0e0;
 }
 
+.manual-gauges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+
+.manual-gauges span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.manual-gauges svg { color: var(--primary); }
+
 /* Premium Player ID Sub-elements */
 .profile-avatar {
   width: 32px;
