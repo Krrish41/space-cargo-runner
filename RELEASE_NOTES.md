@@ -17,6 +17,7 @@
 - The report says what really ended the run: "out of fuel, a mine took the last of it" instead of "Catastrophic detonation".
 - On slow devices, a run no longer begins in slow motion. Until now, this lasted for the first 120 pictures after loading and after every return to the window.
 - On slow devices, the first hit in a run no longer stops the game for a moment.
+- On screens with more than 60 Hz, a hit no longer shakes the world faster, and the ship comes up smoothly after "Play again".
 
 ### Seasons
 

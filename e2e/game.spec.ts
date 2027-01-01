@@ -103,6 +103,41 @@ test('a run needs no new graphics programs, which would stop it for a moment', a
   expect(await programs()).toBe(before);
 });
 
+test('a fast screen shows the same movement, only smoother', async ({ page }) => {
+  await openGame(page);
+  await startQuietRun(page);
+  // The launch out of the hangar has to be over, or the hangar moves the ship.
+  await playFor(page, 1500);
+  const seen = await page.evaluate(() => {
+    const scene = window.__scr.game.scene.getScene('MainScene') as MainScene;
+    const camera = scene.cameras.main;
+    /** How many different places there are in `pictures` pictures of one length. */
+    const places = (pictures: number, ms: number, draw: (ms: number) => unknown) => {
+      const found = new Set();
+      for (let i = 0; i < pictures; i += 1) found.add(draw(ms));
+      return found.size;
+    };
+    const shake = (ms: number) => {
+      camera.shakeEffect.update(0, ms);
+      return Reflect.get(camera.shakeEffect, '_offsetX');
+    };
+    // Back to the start of the run, where the ship comes up from below.
+    scene.sim!.tick = 0;
+    Reflect.set(scene, 'fromHangar', false);
+    const arriving = places(24, 1000 / 360, (ms) => {
+      scene.update(0, ms);
+      return scene.ship.y;
+    });
+    camera.shake(5000, 0.02, true);
+    const at60 = places(60, 1000 / 60, shake);
+    camera.shake(5000, 0.02, true);
+    return { arriving, at60, at360: places(360, 1000 / 360, shake) };
+  });
+  expect(seen.arriving, 'a new place in every picture').toBeGreaterThan(20);
+  expect(seen.at60).toBeGreaterThan(55);
+  expect(seen.at360, 'the shake is not faster').toBeLessThan(65);
+});
+
 test('pausing stops the clock', async ({ page }) => {
   await openGame(page);
   await startQuietRun(page);

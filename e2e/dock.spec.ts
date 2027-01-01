@@ -2,7 +2,7 @@
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { MainScene } from '../apps/frontend/src/game/scenes/MainScene';
-import { API, goOnline, openGame, sleepServer, startRun, state, test, waitForScene } from './helpers';
+import { API, goOnline, openGame, sleepServer, startQuietRun, startRun, state, test, waitForScene } from './helpers';
 
 const BOARD = [{ id: 'a', username: 'Ada', highScore: 22_117 }, { id: 'b', username: 'Nova', highScore: 16_071 }];
 const board = (page: Page) => page.getByRole('region', { name: 'Live feed' });
@@ -93,7 +93,8 @@ test('the ship flies out of the drawn hangar, and it is there again after the ru
       if (scene.sim) seen.push({ hidden: scene.ship.alpha < 1, away: scene.ship.y - scene.sim.shipY });
     });
   });
-  await startRun(page);
+  // Nothing else flies, because a ship that is hit blinks.
+  await startQuietRun(page);
   await expect(page.locator('.dock')).toBeHidden({ timeout: 15_000 });
   await page.waitForFunction(() => (window as unknown as { seen: { hidden: boolean }[] }).seen.at(-1)?.hidden === false);
   const seen = await page.evaluate(() => (window as unknown as { seen: { hidden: boolean; away: number }[] }).seen);

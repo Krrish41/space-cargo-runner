@@ -145,6 +145,7 @@ export class MainScene extends Phaser.Scene {
     const { main } = this.cameras;
     main.flash(Infinity, 5, 8, 20);
     this.events.once(Phaser.Scenes.Events.RENDER, () => main.flashEffect.reset());
+    this.steadyShake();
 
     this.scale.on(Phaser.Scale.Events.RESIZE, this.onResize, this);
     this.game.events.on(Phaser.Core.Events.HIDDEN, this.onHidden, this);
@@ -371,7 +372,7 @@ export class MainScene extends Phaser.Scene {
 
   /** 1 at the start of a run, 0 once the ship is in its place. */
   private arrival(sim: Simulation): number {
-    return CALM.matches ? 0 : Math.max(0, 1 - sim.elapsedMs / ARRIVAL_MS);
+    return CALM.matches ? 0 : Math.max(0, 1 - (sim.elapsedMs + this.lag) / ARRIVAL_MS);
   }
 
   /** Tells the hangar where its ship has to go, and hides this one until it is there. Also in a pause, because the launch goes on then. */
@@ -594,6 +595,20 @@ export class MainScene extends Phaser.Scene {
 
   private hideLights() {
     for (const light of [...this.flames, ...this.halos, this.shipLight]) light.setVisible(false);
+  }
+
+  /** Phaser shakes the world to a new place in every picture, six times as often on a screen with 360 Hz. Here each place stays for one tick. */
+  private steadyShake() {
+    const { shakeEffect } = this.cameras.main;
+    const shake = shakeEffect.update.bind(shakeEffect);
+    let waited = 0;
+    shakeEffect.update = (time, delta) => {
+      waited += delta;
+      // A little less than a tick, because the pictures of a 60 Hz screen do not come exactly on time.
+      if (waited < TICK_MS * 0.9) return;
+      shake(time, waited);
+      waited = 0;
+    };
   }
 
   private shakeWorld(shakeMs: number, strength: number, flashMs: number) {
