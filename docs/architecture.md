@@ -51,8 +51,6 @@ The start page and the ship hangar stand in front of one scene. `dock/` draws it
 - **The launch is only a picture.** The run starts at once behind it. The camera flies through the gate, and the ship goes straight to its place at the bottom of the run. `MainScene` says in `lib/launch.ts` where that place is, also while the player steers already, and shows its own ship as soon as the hangar's ship is there. Then the scene stops drawing. Without the drawn hangar, the ship comes up from below.
 - **With reduced motion** it is drawn once and stands still, and a run starts without the flight.
 
-The hangar and the ship were made with an image generator.
-
 ## A run
 
 `sim.ts` calculates a run in steps of 1/60 second. It uses no clock and no `Math.random`: the same seed, field size, ship, and steering always give the same run. The scene draws between two steps, so the picture is smooth at any frame rate. Phaser's own smoothing of the frame times is off (`smoothStep` in `PhaserGame.tsx`), because it slows the game down on devices that draw fewer than 60 pictures a second.

@@ -67,7 +67,6 @@ npm run dev:backend
 
 - The free server sleeps after 15 minutes without a visitor and needs [about a minute](https://render.com/docs/free) to start again. Until then you see the records from your last visit. After 10 runs without contact you fly practice runs that give no credits.
 - A program that steers well can still earn credits, but only as fast as time passes. Daily limits and a check by the admin keep the damage small.
-- The hangar and the ship on the start page are pictures from an image generator, not drawn by hand.
 - Achievements, skins and settings stay in one browser.
 - The wallet part was tried with MetaMask for Chrome and for Android, not on an iPhone.
 
