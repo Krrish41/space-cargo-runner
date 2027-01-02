@@ -147,6 +147,6 @@ An open claim belongs to one wallet. The pilot cannot link another one before it
 
 ### Data
 
-`User` (pilot, credits, XP, high score, role, ban), `PilotKey` (browsers of a pilot), `RunTicket` (runs that may still be flown), `Ship` (upgrade levels), `GameSession` (one row per run), `SeasonScore` (best run per pilot and month), `RewardClaim` (withdrawals), `GameConfig` (one row of settings). See `apps/backend/prisma/schema.prisma`.
+`User` (pilot, credits, XP, high score, role, ban), `PilotKey` (browsers of a pilot), `RunTicket` (runs that may still be flown), `Ship` (upgrade levels), `GameSession` (one row per run), `SeasonScore` (best run per pilot and month), `RewardClaim` (withdrawals), `HitCount` (attempts for the limits above), `GameConfig` (one row of settings). See `apps/backend/prisma/schema.prisma`.
 
 How all of this is published: [deployment.md](deployment.md).
