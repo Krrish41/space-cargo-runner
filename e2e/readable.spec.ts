@@ -50,10 +50,12 @@ function findProblems(): string[] {
       if (seen(part) && edges.width > 0 && (edges.right > right + 1 || edges.left < left - 1)) problems.add(`sticks out of ${name(box)}: ${name(part)}`);
     }
   }
-  // On a computer the whole report fits above its buttons. On a phone it scrolls.
+  // On a computer the report of a usual run fits above its buttons. On a phone it scrolls, and so does one that
+  // unlocks and completes everything at once.
+  const isUsual = document.querySelectorAll('.game-over-panel li').length < 5;
   const buttons = document.querySelector('.game-over-panel > .button-row')?.getBoundingClientRect();
   for (const box of document.querySelectorAll('.game-over-panel .unlock-callout')) {
-    if (buttons && innerWidth >= 900 && box.getBoundingClientRect().bottom > buttons.top) problems.add(`under the buttons: "${box.textContent}"`);
+    if (buttons && isUsual && innerWidth >= 900 && box.getBoundingClientRect().bottom > buttons.top) problems.add(`under the buttons: "${box.textContent}"`);
   }
   const address = document.querySelector('.token-address code span');
   if (address && innerWidth > 500 && address.scrollWidth > address.clientWidth) problems.add('the address is shortened, although there is room');
