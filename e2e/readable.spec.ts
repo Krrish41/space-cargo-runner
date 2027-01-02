@@ -7,7 +7,7 @@ import type { Page, TestInfo } from '@playwright/test';
 import type { MainScene } from '../apps/frontend/src/game/scenes/MainScene';
 import { E2E_ADMIN_PASSWORD } from '../scripts/test-env.mjs';
 import { connectWallet, installWallet } from './fake-wallet';
-import { agePilot, API, crash, giveCredits, goOnline, openGame, sleepServer, startQuietRun, test } from './helpers';
+import { addOldWithdrawals, agePilot, API, crash, giveCredits, goOnline, openGame, sleepServer, startQuietRun, test } from './helpers';
 
 const NAMES = ['Ace One', 'guest_1f0a22bc', 'WWWWWWWWWWWWWWWWWWWW', 'Nova', 'guest_77aa01cd', 'Captain Long-Name', 'Ada', 'Kepler', 'Io', 'Vega'];
 const BOARD = NAMES.map((username, i) => ({ id: `pilot-${i}`, username, highScore: 41_250 - i * 3811 }));
@@ -157,14 +157,19 @@ for (const [device, width, height] of [['a computer', 1280, 800], ['a small lapt
     await look(page, info, 'ranks without the server');
   });
 
-  test('a withdrawal is readable', async ({ page, browserName }, info) => {
+  async function linkedPilot(page: Page) {
     const wallet = await installWallet(page);
     await openGame(page);
     await goOnline(page);
     // WebKit with a touch screen passes for an iPad, where the game asks the only wallet by itself.
-    if (browserName === 'webkit' && width < 900) await page.getByRole('button', { name: 'Link wallet' }).click();
+    if (page.context().browser()?.browserType().name() === 'webkit' && width < 900) await page.getByRole('button', { name: 'Link wallet' }).click();
     else await connectWallet(page);
     await expect(page.getByText('LINKED PILOT')).toBeVisible();
+    return wallet;
+  }
+
+  test('a withdrawal is readable', async ({ page }, info) => {
+    const wallet = await linkedPilot(page);
     await agePilot(page);
     await giveCredits(page, 500);
     await look(page, info, 'menu with a wallet');
@@ -189,6 +194,21 @@ for (const [device, width, height] of [['a computer', 1280, 800], ['a small lapt
     await expect(page.locator('.notice-ok')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Copy address' })).toBeInViewport({ ratio: 0.9 });
     await look(page, info, 'withdraw done');
+  });
+
+  test('old withdrawals are readable', async ({ page }, info) => {
+    await linkedPilot(page);
+    await agePilot(page);
+    await addOldWithdrawals(page, [1000, 198]);
+    await page.getByRole('button', { name: 'Withdraw' }).click();
+    const finish = page.getByRole('button', { name: 'Finish withdrawal' });
+    await expect(page.getByText('2 WITHDRAWALS TO FINISH')).toBeVisible();
+    await expect(finish).toBeInViewport({ ratio: 0.9 });
+    await look(page, info, 'withdraw old ones');
+    await finish.click();
+    await expect(page.getByText('One more is waiting')).toBeVisible();
+    await expect(finish).toBeInViewport({ ratio: 0.9 });
+    await look(page, info, 'withdraw the next one');
   });
 
   test('the admin panel is readable', async ({ page }, info) => {

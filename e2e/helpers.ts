@@ -145,6 +145,24 @@ export async function giveCredits(page: Page, coins: number) {
   await goOnline(page);
 }
 
+/** Withdrawals of a linked pilot from the summer of 2026 that were never finished. Their credits are long gone from the balance. */
+export async function addOldWithdrawals(page: Page, amounts: number[]) {
+  const prisma = new PrismaClient({ datasourceUrl: E2E_DATABASE_URL });
+  const { id, walletAddress } = await serverPilot(page);
+  for (const [i, amount] of amounts.entries()) {
+    const createdAt = new Date(Date.UTC(2026, 7, 12 - i, 12));
+    await prisma.rewardClaim.create({ data: { userId: id, walletAddress: walletAddress!, amount, nonce: i, signature: '0xold', createdAt } });
+  }
+  await prisma.$disconnect();
+}
+
+/** As if the pilot had finished every withdrawal in another window. */
+export async function finishWithdrawalsElsewhere(page: Page) {
+  const prisma = new PrismaClient({ datasourceUrl: E2E_DATABASE_URL });
+  await prisma.rewardClaim.updateMany({ where: { userId: (await serverPilot(page)).id }, data: { claimed: true } });
+  await prisma.$disconnect();
+}
+
 /** Makes the server unreachable for this page until the returned function is called. */
 export async function sleepServer(page: Page) {
   const pattern = `${API}/**`;

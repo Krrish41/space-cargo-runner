@@ -2,6 +2,8 @@
 
 ## 2 January 2027
 
+- The withdraw window shows both places side by side: credits in the game, SCR in the wallet. It says what leaves, what arrives, and that only the network fee is paid.
+- An unfinished withdrawal says on which day its credits left the game, so nobody wonders why they stay the same. If more are waiting, they can be finished one after the other without closing the window.
 - The low hum is gone. In its place the game plays calm music with chords and a melody, which gets a little livelier during a run.
 - Nothing hisses any more. The engine starts with a rising chord, and a hit sounds like a deep, soft boom.
 - The code now has the MIT license. Before, it was ISC.

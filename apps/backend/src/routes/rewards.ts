@@ -33,11 +33,12 @@ const EIP712_TYPES = {
   ],
 };
 
+const unfinished = (userId: string): Prisma.RewardClaimWhereInput => ({ userId, claimed: false, status: { in: ['pending', 'approved'] } });
+
 const openClaimOf = (tx: Prisma.TransactionClient, userId: string) =>
-  tx.rewardClaim.findFirst({
-    where: { userId, claimed: false, status: { in: ['pending', 'approved'] } },
-    orderBy: { createdAt: 'desc' },
-  });
+  tx.rewardClaim.findFirst({ where: unfinished(userId), orderBy: { createdAt: 'desc' } });
+
+const tokensFor = (coins: number, { coinToTokenRate }: GameConfigValues) => ethers.parseEther(String(coins * coinToTokenRate)).toString();
 
 /** Why the admin has to look at this withdrawal first, or '' if nobody has to. */
 async function reasonForReview(tx: Prisma.TransactionClient, pilot: { id: string; reviewClaims: boolean; createdAt: Date }, amount: number, config: GameConfigValues) {
@@ -75,7 +76,6 @@ router.post('/sign', asPilot('Could not prepare the withdrawal. Try again.', asy
   if (elsewhere) return refuse(409, finishFirst(elsewhere));
   const nonce = await readClaimNonce(wallet);
 
-  const tokensFor = (coins: number) => ethers.parseEther(String(coins * config.coinToTokenRate)).toString();
   const sign = async (tokenAmount: string) => {
     const domain = {
       name: 'SpaceCargoToken',
@@ -103,7 +103,7 @@ router.post('/sign', asPilot('Could not prepare the withdrawal. Try again.', asy
     if (paid.count === 0) return 'Not enough credits';
     const note = await reasonForReview(tx, pilot, amount, config);
     const claim = await tx.rewardClaim.create({
-      data: { userId: pilot.id, walletAddress: wallet, amount, tokenAmount: tokensFor(amount), nonce, signature: '', note, status: note ? 'pending' : 'approved' },
+      data: { userId: pilot.id, walletAddress: wallet, amount, tokenAmount: tokensFor(amount, config), nonce, signature: '', note, status: note ? 'pending' : 'approved' },
     });
     return { claim, reissued: false };
   }, { maxWait: 10_000, timeout: 15_000 });
@@ -117,7 +117,7 @@ router.post('/sign', asPilot('Could not prepare the withdrawal. Try again.', asy
   }
 
   // The signature leaves the server only if the claim is still approved at this moment, and not signed for another wallet.
-  const signed = await sign(claim.tokenAmount || tokensFor(claim.amount));
+  const signed = await sign(claim.tokenAmount || tokensFor(claim.amount, config));
   const released = await prisma.rewardClaim.updateMany({
     where: { id: claim.id, status: 'approved', claimed: false, OR: [{ signature: '' }, { walletAddress: sameWallet(wallet) }] },
     data: { tokenAmount: signed.tokenAmount, signature: signed.signature, contract: TOKEN_CONTRACT, signedAt: new Date(), nonce, walletAddress: wallet },
@@ -126,7 +126,7 @@ router.post('/sign', asPilot('Could not prepare the withdrawal. Try again.', asy
   res.json({ success: true, review: false, amount: claim.amount, contract: TOKEN_CONTRACT, nonce, walletAddress: wallet, remainingCoins, reissued, ...signed });
 }));
 
-/** GET /api/rewards/open -> the withdrawal that is not finished yet, or null, and the credits: a rejected one gives them back. */
+/** GET /api/rewards/open -> the withdrawal that is not finished yet and how many wait behind it, or null, and the credits: a rejected one gives them back. */
 router.get('/open', asPilot('Failed to load the withdrawal', async (_req, res, pilot) => {
   let claim = await openClaimOf(prisma, pilot.id);
   if (claim?.signature && claim.contract === TOKEN_CONTRACT) {
@@ -139,7 +139,17 @@ router.get('/open', asPilot('Failed to load the withdrawal', async (_req, res, p
       claim = await openClaimOf(prisma, pilot.id);
     }
   }
-  res.json({ success: true, coins: pilot.coins, claim: claim && { amount: claim.amount, status: claim.status, createdAt: claim.createdAt } });
+  res.json({
+    success: true,
+    coins: pilot.coins,
+    claim: claim && {
+      amount: claim.amount,
+      tokenAmount: claim.tokenAmount || tokensFor(claim.amount, await getGameConfig()),
+      status: claim.status,
+      createdAt: claim.createdAt,
+      more: (await prisma.rewardClaim.count({ where: unfinished(pilot.id) })) - 1,
+    },
+  });
 }));
 
 export default router;

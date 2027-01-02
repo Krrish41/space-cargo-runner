@@ -1475,27 +1475,59 @@ button.unlock-callout:hover {
   background: rgba(0, 0, 0, 0.4);
 }
 
-.withdraw-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  color: var(--gold);
+/* Credits in the game on the left, tokens in the wallet on the right. */
+.withdraw-places {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  margin: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 209, 102, 0.3);
 }
 
-.withdraw-heading > div {
+.withdraw-places > div {
+  position: relative;
   display: grid;
+  justify-items: center;
   gap: 4px;
 }
 
-.withdraw-title {
-  font-size: var(--text-l);
+.withdraw-places svg {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform: translate(-50%, -50%);
+  color: var(--gold);
+}
+
+.withdraw-places dt {
+  color: var(--text-muted);
+  font-size: var(--text-s);
   letter-spacing: 1px;
 }
 
-.withdraw-subtitle {
-  color: var(--text-muted);
+.withdraw-places dd { margin: 0; }
+
+.withdraw-state {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.withdraw-title {
+  margin: 0;
+  color: var(--gold);
   font-size: var(--text-m);
+  letter-spacing: 1px;
+  text-align: center;
+}
+
+.withdraw-about {
+  margin: 0;
+  color: var(--text-muted);
+  font-family: var(--body);
+  font-size: var(--text-s);
+  line-height: 1.45;
+  text-align: center;
 }
 
 .withdraw-balance {
@@ -1509,8 +1541,17 @@ button.unlock-callout:hover {
   gap: 10px;
 }
 
-.withdraw-row > :only-child {
+.withdraw-row > :only-child,
+.withdraw-row > .physical-btn:not(:only-child):first-child,
+.withdraw-row > .physical-btn + .physical-btn {
   flex: 1;
+}
+
+.withdraw-row > .physical-btn {
+  min-width: 140px;
+  margin: 0;
+  padding: 10px;
+  font-size: var(--text-m);
 }
 
 .withdraw-row input {
@@ -1525,9 +1566,9 @@ button.unlock-callout:hover {
   font-size: var(--text-m);
 }
 
-.withdraw-btn {
-  min-width: 140px;
-  margin: 0;
+/* As large as the button in the box above it. */
+.withdraw-panel .panel-exit {
+  width: calc(100% - 32px);
   padding: 10px;
   font-size: var(--text-m);
 }
@@ -1762,14 +1803,6 @@ button.unlock-callout:hover {
     padding: 10px 0 !important;
     font-size: var(--text-s) !important;
     white-space: nowrap;
-  }
-
-  .withdraw-title {
-    font-size: var(--text-m);
-  }
-
-  .withdraw-heading svg {
-    display: none;
   }
 
   .player-id-panel .physical-btn {
@@ -2284,6 +2317,32 @@ button.unlock-callout:hover {
     padding: 8px 16px;
     font-size: var(--text-s);
   }
+
+  .withdraw-panel { max-width: 640px; }
+
+  .withdraw-box {
+    grid-template-columns: 130px minmax(0, 1fr);
+    gap: 8px 16px;
+    padding: 10px 15px;
+  }
+
+  .withdraw-places {
+    grid-row: 1 / 3;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 30px;
+    padding: 0 16px 0 0;
+    border-right: 1px solid rgba(255, 209, 102, 0.3);
+    border-bottom: 0;
+  }
+
+  .withdraw-places svg {
+    top: -15px;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(90deg);
+  }
+
+  .withdraw-about { grid-column: 1 / 3; }
 }
 
 /* Accessibility: honor reduced-motion preferences */

@@ -1,7 +1,7 @@
 import { devices, expect } from '@playwright/test';
 import { CONTRACT_ADDRESS } from '../apps/frontend/src/contracts/SpaceCargoToken';
 import { connectWallet, installWallet } from './fake-wallet';
-import { adminHeaders, agePilot, API, giveCredits, goOnline, openGame, serverPilot, startQuietRun, state, test } from './helpers';
+import { addOldWithdrawals, adminHeaders, agePilot, API, finishWithdrawalsElsewhere, giveCredits, goOnline, openGame, serverPilot, startQuietRun, state, test } from './helpers';
 
 test('wallet code is only downloaded when it is needed', async ({ page }) => {
   const files: string[] = [];
@@ -40,7 +40,7 @@ test('link a wallet and withdraw credits', async ({ page }) => {
   await expect(submit).toBeDisabled(); // below the minimum
   await amount.fill('200');
   await submit.click();
-  await expect(page.locator('.notice-ok')).toContainText(CONTRACT_ADDRESS); // MetaMask lists a token only after it was imported
+  await expect(page.locator('.token-address')).toHaveText(CONTRACT_ADDRESS); // MetaMask lists a token only after it was imported
   // The address is there to be copied, so it must not look like the game's own font, in which 0 is an O.
   await expect(page.locator('.token-address code')).toHaveCSS('font-family', /Courier/);
   await page.evaluate(() => {
@@ -50,10 +50,91 @@ test('link a wallet and withdraw credits', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Address copied' })).toBeVisible();
   await expect(page).toHaveTitle(CONTRACT_ADDRESS);
   await page.setViewportSize({ width: 320, height: 640 });
-  expect(await page.locator('.notice-ok').evaluate((notice) => notice.scrollWidth - notice.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await page.locator('.withdraw-state').evaluate((notice) => notice.scrollWidth - notice.clientWidth)).toBeLessThanOrEqual(0);
   expect(wallet.count('eth_sendTransaction')).toBe(1);
   expect((await serverPilot(page)).coins).toBe(300);
-  await expect(page.locator('.credit-balance')).toContainText('300');
+  await expect(page.locator('.withdraw-balance').first()).toHaveText('300 credits');
+  await expect(page.locator('.notice-ok')).toHaveText('200 SCR arrived in your wallet. 200 credits left the game for it.');
+  await page.getByRole('button', { name: 'Withdraw more' }).click();
+  await expect(amount).toHaveValue('');
+  // That button only opens the form again. It must never send one by itself.
+  await page.waitForTimeout(2000);
+  await expect(submit).toBeDisabled();
+  expect(wallet.count('eth_sendTransaction')).toBe(1);
+  expect((await serverPilot(page)).coins).toBe(300);
+});
+
+test('a withdrawal that was finished in another window takes no new credits', async ({ page }) => {
+  const wallet = await installWallet(page);
+  await openGame(page);
+  await goOnline(page);
+  await connectWallet(page);
+  await expect(page.getByText('LINKED PILOT')).toBeVisible();
+  await agePilot(page);
+  await addOldWithdrawals(page, [200]);
+  await giveCredits(page, 500);
+  await page.getByRole('button', { name: 'Withdraw' }).click();
+  await expect(page.getByText('WITHDRAWAL TO FINISH')).toBeVisible();
+  await finishWithdrawalsElsewhere(page);
+  await page.getByRole('button', { name: 'Finish withdrawal' }).click();
+  await expect(page.getByText('This withdrawal is finished already. No credits were taken.')).toBeVisible();
+  expect(wallet.count('eth_sendTransaction')).toBe(0);
+  expect((await serverPilot(page)).coins).toBe(500);
+});
+
+test('old withdrawals say when their credits left, and are finished one after the other', async ({ page }) => {
+  const wallet = await installWallet(page);
+  await openGame(page);
+  await goOnline(page);
+  await connectWallet(page);
+  await expect(page.getByText('LINKED PILOT')).toBeVisible();
+  await agePilot(page);
+  await addOldWithdrawals(page, [1000, 198, 100]);
+  await giveCredits(page, 2400);
+
+  await page.getByRole('button', { name: 'Withdraw' }).click();
+  const box = page.locator('.withdraw-box');
+  const finish = page.getByRole('button', { name: 'Finish withdrawal' });
+  await expect(box).toContainText('3 WITHDRAWALS TO FINISH');
+  await expect(box).toContainText('You get 1,000 SCR now and pay only the network fee.');
+  await expect(box).toContainText('The 1,000 credits for it left the game on 12 August 2026, so your credits stay the same.');
+  await finish.click();
+  await expect(box).toContainText('1,000 SCR arrived in your wallet. Your credits stay the same: these 1,000 left the game on 12 August 2026.');
+  await expect(box).toContainText('2 more are waiting, the next one with 198 SCR.');
+  await finish.click();
+  await expect(box).toContainText('198 SCR arrived in your wallet.');
+  await expect(box).toContainText('One more is waiting, with 100 SCR.');
+  await finish.click();
+  await expect(box).toContainText('these 100 left the game on 10 August 2026');
+  await expect(page.getByRole('button', { name: 'Copy address' })).toBeVisible();
+  await expect(finish).toBeHidden();
+  expect(wallet.count('eth_sendTransaction')).toBe(3);
+  await expect(page.locator('.withdraw-balance').first()).toHaveText('2,400 credits');
+  expect((await serverPilot(page)).coins).toBe(2400);
+});
+
+test('an old withdrawal can be finished with a server that does not say yet how many wait', async ({ page }) => {
+  await installWallet(page);
+  await openGame(page);
+  await goOnline(page);
+  await connectWallet(page);
+  await expect(page.getByText('LINKED PILOT')).toBeVisible();
+  await agePilot(page);
+  await addOldWithdrawals(page, [1000, 198]);
+  await page.route(`${API}/api/rewards/open`, async (route) => {
+    const answer = await route.fetch();
+    const { claim, ...rest } = await answer.json();
+    await route.fulfill({ response: answer, json: { ...rest, claim: claim && { amount: claim.amount, status: claim.status, createdAt: claim.createdAt } } });
+  });
+
+  await page.getByRole('button', { name: 'Withdraw' }).click();
+  const box = page.locator('.withdraw-box');
+  await expect(box).toContainText('WITHDRAWAL TO FINISH');
+  await expect(box).toContainText('You get 1,000 SCR now');
+  await page.getByRole('button', { name: 'Finish withdrawal' }).click();
+  await expect(box).toContainText('1,000 SCR arrived in your wallet.');
+  await expect(box).toContainText('One more is waiting, with 198 SCR.');
+  await expect(page.getByRole('button', { name: 'Finish withdrawal' })).toBeEnabled();
 });
 
 test('the first withdrawal of a new pilot waits for the admin', async ({ page }) => {
@@ -127,7 +208,7 @@ test('a cancelled transaction does not take the credits twice', async ({ page })
   // Coming back later finds the unfinished withdrawal.
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Withdraw' }).click();
-  await expect(page.getByText('Your withdrawal of 200 credits is ready')).toBeVisible();
+  await expect(page.getByText('The 200 credits for it left the game earlier today')).toBeVisible();
   wallet.refuse('');
   await page.getByRole('button', { name: 'Finish withdrawal' }).click();
   await expect(page.locator('.notice-ok')).toBeVisible();
@@ -149,7 +230,7 @@ test('without a working token contract nothing is sent and no credits are taken'
   await page.route(`${API}/api/rewards/sign`, (route) => route.fulfill({ status: 503, json: { success: false, message } }));
   await page.locator('.withdraw-btn').click();
   await expect(page.locator('.notice-error')).toHaveText(message);
-  await expect(page.locator('.credit-balance')).toContainText('500');
+  await expect(page.locator('.withdraw-balance').first()).toHaveText('500 credits');
   await expect(page.getByRole('spinbutton')).toHaveValue('200');
   await page.unroute(`${API}/api/rewards/sign`);
 
@@ -205,8 +286,8 @@ test('a large withdrawal waits for the admin, and gives the credits back if refu
   const ask = async () => {
     await page.getByRole('spinbutton').fill('3000');
     await page.locator('.withdraw-btn').click();
-    await expect(page.getByText(/3000 credits is waiting for approval/)).toBeVisible();
-    await expect(page.locator('.credit-balance')).toContainText('2000');
+    await expect(page.getByText(/3,000 credits is waiting for approval/)).toBeVisible();
+    await expect(page.locator('.withdraw-balance').first()).toHaveText('2,000 credits');
   };
 
   await page.getByRole('button', { name: 'Withdraw' }).click();
@@ -214,7 +295,7 @@ test('a large withdrawal waits for the admin, and gives the credits back if refu
   await moderate('rejected');
   await page.getByRole('button', { name: 'Check again' }).click();
   await expect(page.getByText(/was not approved/)).toBeVisible();
-  await expect(page.locator('.credit-balance')).toContainText('5000');
+  await expect(page.locator('.withdraw-balance').first()).toHaveText('5,000 credits');
 
   await ask();
   expect(wallet.count('eth_sendTransaction')).toBe(0);

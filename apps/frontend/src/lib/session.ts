@@ -310,6 +310,12 @@ interface RewardInReview extends RewardAnswer {
 export interface OpenClaim {
   amount: number;
   status: 'pending' | 'approved';
+  /** The moment its credits left the game. */
+  createdAt: string;
+  /** Missing in the answer of a server from before 2 January 2027, as is `more`. */
+  tokenAmount?: string;
+  /** How many others wait behind it. */
+  more?: number;
 }
 
 /** The withdrawal that is not finished yet. A rejected one has given its credits back, so they are updated too. */

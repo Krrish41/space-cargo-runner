@@ -89,7 +89,7 @@ Sound settings, achievements, skins, and completed missions are kept in the brow
 | `POST /api/ship/upgrade` | Buy a shield or fuel level |
 | `POST /api/wallet/bind` | Link a wallet, with a signed message |
 | `POST /api/rewards/sign` | Turn credits into a signed token claim, or into one that waits for the admin |
-| `GET /api/rewards/open` | The withdrawal that is not finished yet |
+| `GET /api/rewards/open` | The withdrawal that is not finished yet, and how many wait behind it |
 | `/api/admin/*` | Admin panel, behind a password |
 
 An upgrade request says which level it starts from. If the ship is already past it, only the answer got lost, and nothing is bought again.

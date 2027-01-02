@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pilotName, seasonNow } from '../src/lib/format';
+import { formatDate, pilotName, seasonNow } from '../src/lib/format';
 
 describe('the season the page works out itself', () => {
   it('is the month in UTC, whatever the clock on the wall says', () => {
@@ -7,6 +7,10 @@ describe('the season the page works out itself', () => {
     expect(seasonNow(Date.parse('2027-01-01T05:29:59+05:30'))).toEqual({ id: 202612, secondsLeft: 1 });
     expect(seasonNow(Date.parse('2027-01-01T05:30:00+05:30'))).toEqual({ id: 202701, secondsLeft: 31 * 86_400 });
   });
+});
+
+it('a date has its year, because old withdrawals can be from last year', () => {
+  expect(formatDate('2026-12-31T12:00:00Z')).toBe('31 December 2026');
 });
 
 describe('the name of a pilot', () => {

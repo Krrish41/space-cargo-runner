@@ -9,6 +9,10 @@ export function seasonNow(now: number): { id: number; secondsLeft: number } {
 export const formatDay = (iso: string): string =>
   new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'long' });
 
+/** "31 December 2026" */
+export const formatDate = (iso: string): string =>
+  new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+
 /** 202612 -> "December" */
 export const seasonName = (id: number): string =>
   new Date(Date.UTC(Math.floor(id / 100), (id % 100) - 1)).toLocaleString('en', { month: 'long', timeZone: 'UTC' });

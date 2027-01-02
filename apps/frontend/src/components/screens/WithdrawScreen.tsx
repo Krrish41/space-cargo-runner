@@ -17,7 +17,7 @@ export function WithdrawScreen() {
   const linked = sameAddress(address, linkedAddress);
 
   return (
-    <Panel title="WITHDRAW FUNDS" exit="Exit Withdraw" className="shop-panel withdraw-panel" aside={<CreditBalance />}>
+    <Panel title="WITHDRAW FUNDS" exit="Exit Withdraw" className="shop-panel withdraw-panel" aside={!linked && <CreditBalance />}>
       {!address && (
         <div className="withdraw-empty">
           <p>Connect a wallet to withdraw credits as SCR tokens on SecureChain.</p>

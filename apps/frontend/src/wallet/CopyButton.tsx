@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 
-export function CopyButton({ text, label, done }: { text: string; label: string; done: string }) {
+export function CopyButton({ text, label, done, className = 'wallet-stage__ghost-btn' }: { text: string; label: string; done: string; className?: string }) {
   const [result, setResult] = useState<string | null>(null);
 
   useEffect(() => {
@@ -20,7 +20,7 @@ export function CopyButton({ text, label, done }: { text: string; label: string;
   };
 
   return (
-    <button type="button" onClick={copy} className="wallet-stage__ghost-btn">
+    <button type="button" onClick={copy} className={className}>
       {result === done ? <Check size={16} /> : <Copy size={16} />} {result ?? label}
     </button>
   );
