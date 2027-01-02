@@ -498,27 +498,27 @@ export class MainScene extends Phaser.Scene {
         const label = event.big ? 'DATA CACHE +30' : 'CARGO +10';
         this.showBurst(x, y - 20, color, 12);
         this.showFloatingText(event.double ? `${label} x2` : label, x, y - 45, color);
-        this.gameSound.tone(event.double ? 880 : 587.3, 0.22, 0.13);
+        this.gameSound.tone(event.double ? 880 : 587.3, 0.22, 0.26);
         this.flash = { color: event.double ? color : 0xffff00, until: sim.elapsedMs + PICKUP_FLASH_MS };
         break;
       }
       case 'fuel':
         this.showBurst(x, y - 20, 0x00aaff, 14);
         this.showFloatingText('FUEL +30', x, y - 45, 0x00aaff);
-        this.gameSound.tone(440, 0.3, 0.14);
+        this.gameSound.tone(440, 0.3, 0.28);
         this.flash = { color: 0x00aaff, until: sim.elapsedMs + PICKUP_FLASH_MS };
         break;
       case 'power-up': {
         const { color } = POWER_UPS[event.kind];
         this.showBurst(x, y - 20, color, 18);
         this.showFloatingText(event.kind.toUpperCase(), x, y - 50, color);
-        this.gameSound.tone(event.kind === 'Slow Motion' ? 293.7 : 740, 0.4, 0.13);
+        this.gameSound.tone(event.kind === 'Slow Motion' ? 293.7 : 740, 0.4, 0.26);
         break;
       }
       case 'shielded':
         this.showBurst(x, y, POWER_UPS.Shield.color, 12);
         this.showFloatingText('SHIELD', x, y - 42, POWER_UPS.Shield.color);
-        this.gameSound.tone(220, 0.25, 0.16);
+        this.gameSound.tone(220, 0.25, 0.32);
         break;
       case 'hit':
         if (sim.over) break; // gameOver() plays the explosion

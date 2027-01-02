@@ -35,7 +35,7 @@ async function render([pages, name, seconds, rate]: [string, string, number, num
     if (name === 'start') playLaunch(context, out);
     if (name === 'bump') playBoom(context, out, 0);
     if (name === 'crash') playBoom(context, out, 1);
-    if (name === 'cargo') fade(context, out, { at: context.currentTime, frequency: 587.3, length: 0.22, attack: 0.008, volume: 0.13, type: 'triangle' });
+    if (name === 'cargo') fade(context, out, { at: context.currentTime, frequency: 587.3, length: 0.22, attack: 0.008, volume: 0.26, type: 'triangle' });
     return context.resume();
   });
   const bytes = new Uint8Array((await context.startRendering()).getChannelData(0).buffer);

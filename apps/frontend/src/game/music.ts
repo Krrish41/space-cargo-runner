@@ -101,8 +101,8 @@ export function notesOf(bar: number, energy: number): Note[] {
 
 const pitch = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 
-/** How loud each part is. Together they stay clearly below the effects. */
-const LEVEL = { chord: 0.0062, bass: 0.024, pulse: 0.01, melody: 0.016 };
+/** How loud each part is. Together they stay below the effects. */
+const LEVEL = { chord: 0.0186, bass: 0.072, pulse: 0.03, melody: 0.048 };
 const FADE_IN = 1.5;
 const FADE_OUT = 0.4;
 /** A bar is handed to the browser this long before it sounds, so that a slow picture does not make the music stumble. */
