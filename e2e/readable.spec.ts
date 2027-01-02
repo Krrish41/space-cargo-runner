@@ -214,7 +214,7 @@ for (const [device, width, height] of [['a computer', 1280, 800], ['a small lapt
     await addOldWithdrawals(page, [1000, 198]);
     await page.getByRole('button', { name: 'Withdraw' }).click();
     const finish = page.getByRole('button', { name: 'Finish withdrawal' });
-    await expect(page.getByText('2 WITHDRAWALS TO FINISH')).toBeVisible();
+    await expect(page.getByText('You have 2 unfinished withdrawals.')).toBeVisible();
     await expect(finish).toBeInViewport({ ratio: 0.9 });
     await look(page, info, 'withdraw old ones');
     await finish.click();

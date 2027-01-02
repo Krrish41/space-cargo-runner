@@ -54,7 +54,7 @@ test('link a wallet and withdraw credits', async ({ page }) => {
   expect(wallet.count('eth_sendTransaction')).toBe(1);
   expect((await serverPilot(page)).coins).toBe(300);
   await expect(page.locator('.withdraw-balance').first()).toHaveText('300 credits');
-  await expect(page.locator('.notice-ok')).toHaveText('200 SCR arrived in your wallet. 200 credits left the game for it.');
+  await expect(page.locator('.notice-ok')).toHaveText('200 SCR arrived in your wallet.');
   await page.getByRole('button', { name: 'Withdraw more' }).click();
   await expect(amount).toHaveValue('');
   // That button only opens the form again. It must never send one by itself.
@@ -74,7 +74,7 @@ test('a withdrawal that was finished in another window takes no new credits', as
   await addOldWithdrawals(page, [200]);
   await giveCredits(page, 500);
   await page.getByRole('button', { name: 'Withdraw' }).click();
-  await expect(page.getByText('WITHDRAWAL TO FINISH')).toBeVisible();
+  await expect(page.getByText("isn't finished yet")).toBeVisible();
   await finishWithdrawalsElsewhere(page);
   await page.getByRole('button', { name: 'Finish withdrawal' }).click();
   await expect(page.getByText('This withdrawal is finished already. No credits were taken.')).toBeVisible();
@@ -95,17 +95,15 @@ test('old withdrawals say when their credits left, and are finished one after th
   await page.getByRole('button', { name: 'Withdraw' }).click();
   const box = page.locator('.withdraw-box');
   const finish = page.getByRole('button', { name: 'Finish withdrawal' });
-  await expect(box).toContainText('3 WITHDRAWALS TO FINISH');
-  await expect(box).toContainText('You get 1,000 SCR now and pay only the network fee.');
-  await expect(box).toContainText('The 1,000 credits for it left the game on 12 August 2026, so your credits stay the same.');
+  await expect(box).toContainText('You have 3 unfinished withdrawals. This one is from 12 August 2026 and brings 1,000 SCR. No more credits are taken.');
   await finish.click();
-  await expect(box).toContainText('1,000 SCR arrived in your wallet. Your credits stay the same: these 1,000 left the game on 12 August 2026.');
+  await expect(box).toContainText('1,000 SCR arrived in your wallet. The 1,000 credits for it left the game on 12 August 2026.');
   await expect(box).toContainText('2 more are waiting, the next one with 198 SCR.');
   await finish.click();
   await expect(box).toContainText('198 SCR arrived in your wallet.');
   await expect(box).toContainText('One more is waiting, with 100 SCR.');
   await finish.click();
-  await expect(box).toContainText('these 100 left the game on 10 August 2026');
+  await expect(box).toContainText('The 100 credits for it left the game on 10 August 2026.');
   await expect(page.getByRole('button', { name: 'Copy address' })).toBeVisible();
   await expect(finish).toBeHidden();
   expect(wallet.count('eth_sendTransaction')).toBe(3);
@@ -129,8 +127,7 @@ test('an old withdrawal can be finished with a server that does not say yet how 
 
   await page.getByRole('button', { name: 'Withdraw' }).click();
   const box = page.locator('.withdraw-box');
-  await expect(box).toContainText('WITHDRAWAL TO FINISH');
-  await expect(box).toContainText('You get 1,000 SCR now');
+  await expect(box).toContainText("isn't finished yet. It brings 1,000 SCR.");
   await page.getByRole('button', { name: 'Finish withdrawal' }).click();
   await expect(box).toContainText('1,000 SCR arrived in your wallet.');
   await expect(box).toContainText('One more is waiting, with 198 SCR.');
@@ -208,7 +205,7 @@ test('a cancelled transaction does not take the credits twice', async ({ page })
   // Coming back later finds the unfinished withdrawal.
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Withdraw' }).click();
-  await expect(page.getByText('The 200 credits for it left the game earlier today')).toBeVisible();
+  await expect(page.getByText("Your withdrawal from earlier today isn't finished yet.")).toBeVisible();
   wallet.refuse('');
   await page.getByRole('button', { name: 'Finish withdrawal' }).click();
   await expect(page.locator('.notice-ok')).toBeVisible();

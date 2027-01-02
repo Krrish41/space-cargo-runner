@@ -1310,6 +1310,19 @@ button.unlock-callout:hover {
     grid-template-columns: repeat(6, minmax(0, 1fr));
     margin: 14px 0;
   }
+
+  .unlocks {
+    gap: 8px;
+  }
+
+  .unlocks .unlock-callout {
+    padding-block: 7px;
+  }
+
+  .unlock-callout ul:has(> :nth-child(4)) {
+    grid-template-columns: repeat(2, auto);
+    column-gap: 28px;
+  }
 }
 
 .failure-reason {
@@ -1431,6 +1444,10 @@ button.unlock-callout:hover {
   background: rgba(0, 0, 0, 0.4);
 }
 
+.withdraw-box p {
+  text-wrap: balance;
+}
+
 /* Credits in the game on the left, tokens in the wallet on the right. */
 .withdraw-places {
   display: grid;
@@ -1469,13 +1486,6 @@ button.unlock-callout:hover {
   gap: 8px;
 }
 
-.withdraw-title {
-  margin: 0;
-  color: var(--gold);
-  font-size: var(--text-m);
-  letter-spacing: 1px;
-  text-align: center;
-}
 
 .withdraw-about {
   margin: 0;

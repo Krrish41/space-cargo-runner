@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import type { ReactNode } from 'react';
 import { keepPreviousData, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { ArrowRight } from 'lucide-react';
 import { encodeFunctionData, formatEther } from 'viem';
@@ -45,7 +44,7 @@ interface Sent {
 
 const count = (value: number) => value.toLocaleString('en');
 const inTokens = (amount: string) => Math.floor(Number(formatEther(BigInt(amount))));
-const day = (iso: string) => (formatDate(iso) === formatDate(new Date().toISOString()) ? 'earlier today' : `on ${formatDate(iso)}`);
+const isToday = (iso: string) => formatDate(iso) === formatDate(new Date().toISOString());
 
 function Form() {
   const { address } = useConnection();
@@ -164,21 +163,20 @@ function Form() {
   const waiting = open && open.more !== undefined ? open.more + 1 : 1;
   const nextIsLoading = Boolean(finished && notSeenYet && finished.more > 0);
 
-  let heading = 'NEW WITHDRAWAL';
-  let text: ReactNode = valid
-    ? `${count(value)} credits leave the game at once, and ${count(value * rate)} SCR come to your wallet. You also pay the network fee.`
-    : `1 credit gives ${count(rate)} SCR. The credits leave the game at once, and you also pay the network fee.`;
+  let text = valid
+    ? `${count(value)} credits become ${count(value * rate)} SCR in your wallet. You also pay the network fee.`
+    : `1 credit gives ${count(rate)} SCR. You also pay the network fee.`;
   if (busy && sent) {
-    heading = `${count(sent.tokens)} SCR TO YOUR WALLET`;
-    text = step === 'preparing' ? 'Your withdrawal is being prepared.'
-      : step === 'wallet' ? 'Confirm it in your wallet. You pay only the network fee.'
-        : 'Waiting until the network has confirmed it.';
+    text = step === 'preparing' ? 'Preparing your withdrawal.'
+      : step === 'wallet' ? `Confirm the ${count(sent.tokens)} SCR in your wallet. You pay only the network fee.`
+        : `${count(sent.tokens)} SCR are on their way to your wallet.`;
   } else if (open && inReview) {
-    heading = 'WAITING FOR APPROVAL';
     text = `Your withdrawal of ${count(open.amount)} credits is waiting for approval: the first ones of new pilots and large ones are checked by hand. If it is refused, the credits come back.`;
   } else if (open) {
-    heading = waiting > 1 ? `${waiting} WITHDRAWALS TO FINISH` : 'WITHDRAWAL TO FINISH';
-    text = `You get ${count(tokensOf(open))} SCR now and pay only the network fee. The ${count(open.amount)} credits for it left the game ${day(open.createdAt)}, so your credits stay the same.`;
+    const from = isToday(open.createdAt) ? 'earlier today' : formatDate(open.createdAt);
+    text = `${waiting > 1
+      ? `You have ${waiting} unfinished withdrawals. This one is from ${from} and brings ${count(tokensOf(open))} SCR.`
+      : `Your withdrawal from ${from} isn't finished yet. It brings ${count(tokensOf(open))} SCR.`} No more credits are taken.`;
   } else if (credits < minimum) {
     text = `You need at least ${count(minimum)} credits to withdraw. 1 credit gives ${count(rate)} SCR.`;
   }
@@ -215,10 +213,8 @@ function Form() {
             {finished && (
               <div className="notice notice-ok" ref={intoView}>
                 <p>
-                  {count(finished.tokens)} SCR arrived in your wallet.{' '}
-                  {finished.earlier
-                    ? `Your credits stay the same: these ${count(finished.credits)} left the game ${day(finished.earlier)}.`
-                    : `${count(finished.credits)} credits left the game for it.`}
+                  {count(finished.tokens)} SCR arrived in your wallet.
+                  {finished.earlier && ` The ${count(finished.credits)} credits for it left the game ${isToday(finished.earlier) ? 'earlier today' : `on ${formatDate(finished.earlier)}`}.`}
                 </p>
               </div>
             )}
@@ -231,10 +227,9 @@ function Form() {
                 </div>
               </div>
             )}
-            {!finished && <h3 className="withdraw-title" ref={open ? intoView : undefined}>{heading}</h3>}
             {!finished && (problem
               ? <p className="notice notice-error" ref={intoView}>{problem}</p>
-              : <p className="notice">{note ?? text}</p>)}
+              : <p className="notice" ref={open ? intoView : undefined}>{note ?? text}</p>)}
           </div>
 
           <form
