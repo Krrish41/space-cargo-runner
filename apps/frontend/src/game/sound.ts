@@ -1,15 +1,21 @@
 import { useStore } from '../store/useStore';
+import { createOutput, fade, playBoom, playLaunch } from './effects';
+import { Music } from './music';
 
 type WebAudioWindow = Window & { webkitAudioContext?: typeof AudioContext };
+
+interface Device {
+  context: AudioContext;
+  output: AudioNode;
+  music: Music;
+}
 
 /** Sound may only start inside a tap or a key press. Which of these events count differs: iPhones want `touchend` or `click`. */
 const TAPS = ['pointerup', 'touchend', 'click', 'keydown'];
 
-/** Short synth tones and the engine hum. Everything is generated, so there are no sound files to load. */
+/** Effects and music of the game. Everything is generated, so there are no sound files to load. */
 export class GameSound {
-  private context?: AudioContext;
-  private noise?: AudioBuffer;
-  private hum?: { oscillator: OscillatorNode; vibrato: OscillatorNode; gain: GainNode };
+  private device?: Device;
 
   /**
    * Opening the sound device blocks the page for about 0.1 s, so it happens on the first tap and not during a run.
@@ -24,94 +30,57 @@ export class GameSound {
     if (soundEnabled || musicEnabled) this.resume();
   };
 
-  tone(frequency: number, duration: number, type: OscillatorType, volume: number): void {
-    if (!useStore.getState().soundEnabled) return;
-    const context = this.resume();
-    if (!context) return;
-
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    oscillator.type = type;
-    oscillator.frequency.setValueAtTime(frequency, context.currentTime);
-    gain.gain.setValueAtTime(volume, context.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + duration);
-    oscillator.connect(gain).connect(context.destination);
-    oscillator.start();
-    oscillator.stop(context.currentTime + duration);
+  tone(frequency: number, length: number, volume: number): void {
+    const device = this.forEffects();
+    if (device) fade(device.context, device.output, { at: device.context.currentTime, frequency, length, attack: 0.008, volume, type: 'triangle' });
   }
 
-  /** A rush of air that gets darker or brighter: the engines at the start, and an explosion. */
-  rush(from: number, to: number, duration: number, volume: number): void {
-    if (!useStore.getState().soundEnabled) return;
-    const context = this.resume();
-    if (!context) return;
-
-    if (!this.noise) {
-      this.noise = context.createBuffer(1, context.sampleRate, context.sampleRate);
-      const samples = this.noise.getChannelData(0);
-      for (let i = 0; i < samples.length; i += 1) samples[i] = Math.random() * 2 - 1;
-    }
-    const air = context.createBufferSource();
-    air.buffer = this.noise;
-    air.loop = true;
-    const filter = context.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(from, context.currentTime);
-    filter.frequency.exponentialRampToValueAtTime(to, context.currentTime + duration);
-    const gain = context.createGain();
-    gain.gain.setValueAtTime(volume, context.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + duration);
-    air.connect(filter).connect(gain).connect(context.destination);
-    air.start();
-    air.stop(context.currentTime + duration);
+  launch(): void {
+    const device = this.forEffects();
+    if (device) playLaunch(device.context, device.output);
   }
 
-  startMusic(): void {
-    if (this.hum) return;
-    const context = this.resume();
-    if (!context) return;
+  /** From a bump (0) to the end of the ship (1). */
+  boom(size: number): void {
+    const device = this.forEffects();
+    if (device) playBoom(device.context, device.output, size);
+  }
 
-    const oscillator = context.createOscillator();
-    oscillator.type = 'sawtooth';
-    oscillator.frequency.setValueAtTime(55, context.currentTime);
-
-    const vibrato = context.createOscillator();
-    vibrato.frequency.setValueAtTime(4, context.currentTime);
-    const depth = context.createGain();
-    depth.gain.setValueAtTime(2, context.currentTime);
-    vibrato.connect(depth).connect(oscillator.frequency);
-
-    const gain = context.createGain();
-    gain.gain.setValueAtTime(0.018, context.currentTime);
-    oscillator.connect(gain).connect(context.destination);
-    oscillator.start();
-    vibrato.start();
-    this.hum = { oscillator, vibrato, gain };
+  /** Call it in every picture while the music plays. The energy goes from 0 to 1. */
+  playMusic(energy: number): void {
+    this.resume()?.music.play(energy);
   }
 
   stopMusic(): void {
-    if (!this.hum) return;
-    this.hum.oscillator.stop();
-    this.hum.vibrato.stop();
-    this.hum.gain.disconnect();
-    this.hum = undefined;
+    this.device?.music.stop();
+  }
+
+  /** A new run begins with a new part of the piece. */
+  nextMusic(): void {
+    this.device?.music.toNextSection();
   }
 
   destroy(): void {
     for (const type of TAPS) window.removeEventListener(type, this.open, { capture: true });
-    this.stopMusic();
-    void this.context?.close();
-    this.context = undefined;
+    void this.device?.context.close();
+    this.device = undefined;
   }
 
-  private resume(): AudioContext | undefined {
-    if (!this.context) {
+  private forEffects(): Device | undefined {
+    return useStore.getState().soundEnabled ? this.resume() : undefined;
+  }
+
+  private resume(): Device | undefined {
+    if (!this.device) {
       const Context = window.AudioContext || (window as WebAudioWindow).webkitAudioContext;
       if (!Context) return undefined;
-      this.context = new Context();
+      const context = new Context();
+      const output = createOutput(context);
+      this.device = { context, output, music: new Music(context, output) };
     }
     // It can also be "interrupted" on an iPhone. If the browser still refuses, the next tap asks again.
-    if (this.context.state !== 'running') this.context.resume().catch(() => undefined);
-    return this.context;
+    const { context } = this.device;
+    if (context.state !== 'running') context.resume().catch(() => undefined);
+    return this.device;
   }
 }

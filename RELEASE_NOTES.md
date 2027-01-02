@@ -1,5 +1,11 @@
 # Space Cargo Runner: Release Notes
 
+## 2 January 2027
+
+- The low hum is gone. In its place the game plays calm music with chords and a melody, which gets a little livelier during a run.
+- Nothing hisses any more. The engine starts with a rising chord, and a hit sounds like a deep, soft boom.
+- The code now has the MIT license. Before, it was ISC.
+
 ## 1 January 2027
 
 ### A new start page

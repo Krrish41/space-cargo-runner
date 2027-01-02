@@ -32,9 +32,10 @@ export const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeri
 
 export const computer = () => `${os.cpus()[0].model.replace(/\((R|TM)\)/g, '').trim()}, ${os.version()}, Node ${process.versions.node}`;
 
-/** Writes a result between its marks: the details into the docs, one sentence into the README. */
-export function report(name: string, sentence: string, details: string): void {
-  for (const [file, text] of [['docs/measurements.md', `\n${details.trim()}\n`], ['README.md', sentence]]) {
+/** Writes a result between its marks: the details into the docs, one sentence into the README if there is one. */
+export function report(name: string, sentence: string | null, details: string): void {
+  for (const [file, text] of [['docs/measurements.md', `\n${details.trim()}\n`], ['README.md', sentence]] as const) {
+    if (text === null) continue;
     const old = fs.readFileSync(file, 'utf8');
     const marks = new RegExp(`(<!-- ${name} -->)[^]*?(<!-- /${name} -->)`);
     if (!marks.test(old)) throw new Error(`${file} has no marks for ${name}`);

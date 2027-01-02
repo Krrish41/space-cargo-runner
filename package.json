@@ -17,6 +17,7 @@
     "measure:leaderboard": "node --import tsx scripts/measure/leaderboard.ts",
     "measure:live": "node --import tsx scripts/measure/live.ts",
     "measure:replay": "node --import tsx scripts/measure/replay.ts",
+    "measure:sound": "node --import tsx scripts/measure/sound.ts",
     "test": "npm run test:unit && npm run test:db && npm run test:api && npm run test:e2e"
   },
   "keywords": [],

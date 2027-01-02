@@ -168,17 +168,20 @@ test('touch steers the ship, and the pause button works', async ({ page, browser
 
 /** A sound device as strict as on an iPhone: it starts only inside a finished touch, and a phone call stops it. */
 function strictSound() {
-  const change = { setValueAtTime: () => undefined, exponentialRampToValueAtTime: () => undefined };
-  const node = () => ({ frequency: change, gain: change, connect: (next: unknown) => next, disconnect: () => undefined, start: () => undefined, stop: () => undefined });
+  const nothing = () => undefined;
+  const change = { setValueAtTime: nothing, linearRampToValueAtTime: nothing, exponentialRampToValueAtTime: nothing, cancelScheduledValues: nothing };
+  const node = () => ({
+    frequency: change, gain: change, delayTime: change, threshold: change, knee: change, ratio: change, attack: change, release: change,
+    connect: (next: unknown) => next, disconnect: nothing, start: nothing, stop: nothing,
+  });
   const device = {
     state: 'suspended',
     currentTime: 0,
     createOscillator: node,
     createGain: node,
-    sampleRate: 8000,
-    createBuffer: () => ({ getChannelData: () => new Float32Array(8000) }),
-    createBufferSource: node,
+    createDelay: node,
     createBiquadFilter: node,
+    createDynamicsCompressor: node,
     close: () => Promise.resolve(),
     resume: () => {
       if (window.event?.type !== 'touchend') return Promise.reject(new Error('Not inside a tap'));

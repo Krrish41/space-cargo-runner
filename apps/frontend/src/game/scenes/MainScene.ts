@@ -67,6 +67,8 @@ const PICKUP_FLASH_MS = 100;
 const MAX_LAG_MS = 200;
 /** How often the counters in the HUD may change. Damage and pickups show at once. */
 const HUD_MS = 100;
+/** After this time in a run, the music has all its parts. */
+const FULL_ENERGY_MS = 90_000;
 const GAME_KEYS = 'SPACE,UP,DOWN,LEFT,RIGHT';
 
 const lerp = (from: number, to: number, share: number) => from + (to - from) * share;
@@ -290,7 +292,8 @@ export class MainScene extends Phaser.Scene {
     this.fromHangar = launch.shown < 1;
     this.isPlaying = true;
     this.isPaused = false;
-    this.gameSound.rush(180, 2400, 1.1, 0.1);
+    this.gameSound.launch();
+    this.gameSound.nextMusic();
   }
 
   update(time: number, delta: number) {
@@ -317,7 +320,7 @@ export class MainScene extends Phaser.Scene {
     }
     if (this.isPaused) this.resumeWorld();
 
-    if (musicEnabled) this.gameSound.startMusic();
+    if (musicEnabled) this.gameSound.playMusic(Math.min(1, this.sim.elapsedMs / FULL_ENERGY_MS));
     else this.gameSound.stopMusic();
 
     this.lag = Math.min(this.lag + delta, MAX_LAG_MS);
@@ -495,35 +498,34 @@ export class MainScene extends Phaser.Scene {
         const label = event.big ? 'DATA CACHE +30' : 'CARGO +10';
         this.showBurst(x, y - 20, color, 12);
         this.showFloatingText(event.double ? `${label} x2` : label, x, y - 45, color);
-        this.gameSound.tone(event.double ? 880 : 660, 0.08, 'sine', 0.05);
+        this.gameSound.tone(event.double ? 880 : 587.3, 0.22, 0.13);
         this.flash = { color: event.double ? color : 0xffff00, until: sim.elapsedMs + PICKUP_FLASH_MS };
         break;
       }
       case 'fuel':
         this.showBurst(x, y - 20, 0x00aaff, 14);
         this.showFloatingText('FUEL +30', x, y - 45, 0x00aaff);
-        this.gameSound.tone(500, 0.1, 'triangle', 0.05);
+        this.gameSound.tone(440, 0.3, 0.14);
         this.flash = { color: 0x00aaff, until: sim.elapsedMs + PICKUP_FLASH_MS };
         break;
       case 'power-up': {
         const { color } = POWER_UPS[event.kind];
         this.showBurst(x, y - 20, color, 18);
         this.showFloatingText(event.kind.toUpperCase(), x, y - 50, color);
-        this.gameSound.tone(event.kind === 'Slow Motion' ? 320 : 720, 0.12, 'square', 0.045);
+        this.gameSound.tone(event.kind === 'Slow Motion' ? 293.7 : 740, 0.4, 0.13);
         break;
       }
       case 'shielded':
         this.showBurst(x, y, POWER_UPS.Shield.color, 12);
         this.showFloatingText('SHIELD', x, y - 42, POWER_UPS.Shield.color);
-        this.gameSound.tone(220, 0.08, 'triangle', 0.05);
+        this.gameSound.tone(220, 0.25, 0.16);
         break;
       case 'hit':
         if (sim.over) break; // gameOver() plays the explosion
         this.shakeWorld(180, event.kind === 'Mine' ? 0.03 : 0.02, 120);
         this.explode(x, y - 30, event.kind === 'Mine' ? 0xff3b30 : 0xff7a2f, 0.55);
         this.showFloatingText(event.kind.toUpperCase(), x, y - 40, 0xff3366);
-        this.gameSound.tone(80, 0.16, 'sawtooth', 0.07);
-        this.gameSound.rush(1400, 90, 0.4, 0.14);
+        this.gameSound.boom(0);
     }
   }
 
@@ -546,8 +548,7 @@ export class MainScene extends Phaser.Scene {
     this.shakeWorld(300, 0.04, 200);
     this.hideLights();
     this.explode(sim.shipX, sim.shipY, 0xff7a2f, 1.7);
-    this.gameSound.tone(60, 0.4, 'sawtooth', 0.15);
-    this.gameSound.rush(2200, 50, 1.2, 0.26);
+    this.gameSound.boom(1);
     this.ship.setTint(0xff0000).setAlpha(1);
     this.tweens.add({ targets: this.ship, alpha: 0, scale: this.ship.scale * 1.25, duration: 260, ease: 'Quad.easeOut' });
   }

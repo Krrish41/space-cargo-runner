@@ -7,8 +7,9 @@ The scripts in `scripts/measure` write every number on this page themselves. Run
 | `npm run measure:leaderboard` | `npm run test:db` first |
 | `npm run measure:live` | `npm run test:db` first |
 | `npm run measure:replay` | Edge (Windows) or Chrome. For other browsers name them: `npm run measure:replay -- msedge webkit firefox` |
+| `npm run measure:sound` | Edge (Windows) or Chrome |
 
-They use a database of their own, `scr_measure_test`, and never the one from your `.env`. Times depend on the computer, so close what else is running first.
+The first two use a database of their own, `scr_measure_test`, and never the one from your `.env`. Times depend on the computer, so close what else is running first.
 
 ## Season board
 
@@ -37,6 +38,26 @@ The clock starts when a finished run is sent to the server. In that time the ser
 
 Measured on 1 January 2027 by `scripts/measure/live.ts`: 12th Gen Intel Core i7-12700H, Windows 11 Pro, Node 24.19.0. Before it started, the processor was 24 % busy.
 <!-- /live -->
+
+## Music and effects
+
+<!-- sound -->
+| Sound | Highest peak | Loudest 0.05 s | Noise | Above 4 kHz | Sharpest edge |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Music, 5 minutes | -23.3 dB | -32.5 dB | 0.0000 | 0.000 % | 0.0007 |
+| Music, stopped after 8 s | -24.1 dB | -32.7 dB | 0.0000 | 0.000 % | 0.0004 |
+| Start of the engine | -9.0 dB | -15.1 dB | 0.0000 | 0.000 % | 0.0002 |
+| A hit | -11.4 dB | -19.5 dB | 0.0000 | 0.000 % | 0.0017 |
+| The end of the ship | -8.1 dB | -14.6 dB | 0.0000 | 0.000 % | 0.0029 |
+| Cargo picked up | -18.5 dB | -28.0 dB | 0.0000 | 0.071 % | 0.0081 |
+| For comparison: white noise | -20.0 dB | -24.6 dB | 0.5811 | 82.486 % | 0.3939 |
+
+0 dB is the loudest a computer can play. "Noise" says how evenly the sound fills the range from 100 Hz to 8 kHz: hiss comes out as in the last row, a pure tone near 0. "Sharpest edge" is the largest bend between three samples, and a click would stand out there. Nineteen of twenty moments of the music are quieter than -35.3 dB, which is 7.3 dB below the quietest of these effects at its loudest. Its sections are on average -38.8, -38.7, -38.8, -38.9, -38.8, -39.4, -38.9, -38.7, -39.4, -38.8 dB loud, the last one being the first again.
+
+These are numbers, not ears: they say that nothing hisses, clips or clicks, not that it sounds good.
+
+Measured on 2 January 2027 by `scripts/measure/sound.ts`, rendered by Edge or Chrome 159.0.4402.78 with the code of the game.
+<!-- /sound -->
 
 ## Replay check
 

@@ -140,8 +140,9 @@ The game uses:
 - Explosions with a flash, a ring, sparks and smoke, larger for a mine.
 - Camera shake and a red veil on collision. Both are left out if the system asks for less motion.
 - Floating text for pickups and hazards.
-- WebAudio tones for the launch, cargo, fuel, power-ups, and collisions.
-- Ambient low-frequency music toggle.
+- WebAudio tones for the launch, cargo, fuel, power-ups, and collisions. No noise: the launch is a rising chord, a collision a deep, soft boom.
+- Calm music in D major at 66 beats per minute, played by the browser from notes in `game/music.ts`: chords, a bass, a pulse, and a melody with an echo. Nine sections take about four minutes, and two of them have no melody. Each comes back with another pulse. In the first 90 seconds of a run the pulse gets twice as fast and the bass begins to move. A pause keeps the place, and a new run begins with the next section.
+- The music stays below the effects. [Measurements](measurements.md#music-and-effects) has the numbers.
 - A sky with nebulae, and stars and dust in front of it that move faster the nearer they are.
 
 ## Deployment Design
