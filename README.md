@@ -72,4 +72,4 @@ npm run dev:backend
 
 ## License
 
-[ISC](LICENSE)
+[MIT](LICENSE)
