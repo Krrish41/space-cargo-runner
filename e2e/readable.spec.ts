@@ -50,6 +50,11 @@ function findProblems(): string[] {
       if (seen(part) && edges.width > 0 && (edges.right > right + 1 || edges.left < left - 1)) problems.add(`sticks out of ${name(box)}: ${name(part)}`);
     }
   }
+  // On a computer the whole report fits above its buttons. On a phone it scrolls.
+  const buttons = document.querySelector('.game-over-panel > .button-row')?.getBoundingClientRect();
+  for (const box of document.querySelectorAll('.game-over-panel .unlock-callout')) {
+    if (buttons && innerWidth >= 900 && box.getBoundingClientRect().bottom > buttons.top) problems.add(`under the buttons: "${box.textContent}"`);
+  }
   const address = document.querySelector('.token-address code span');
   if (address && innerWidth > 500 && address.scrollWidth > address.clientWidth) problems.add('the address is shortened, although there is room');
   const pilot = document.querySelector('.wallet-panel-container');

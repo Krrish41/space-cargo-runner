@@ -41,19 +41,21 @@ export function GameOverScreen() {
       ) : (
         <p className="credits-earned">Credits Earned: +{run.coins} <Coins size={14} className="inline-icon" /></p>
       )}
-      {run.newBest && run.firstPlace && <p className="unlock-callout new-best"><Trophy size={18} /> New personal best</p>}
-      {run.unlocked.length > 0 && <p className="unlock-callout"><Medal size={18} /> {run.unlocked.join(', ')} unlocked</p>}
-      {run.bonuses.length > 0 && (
-        <div className="unlock-callout"><Medal size={18} /><ul aria-label="Missions complete">{run.bonuses.map((bonus) => <li key={bonus}>{bonus}</li>)}</ul></div>
-      )}
       {!online && !run.practice && runQueue.all().length > 0 && (
         <p className="notice">Saved on this device. It will be sent when the server is reachable.</p>
       )}
-      {walletConnected && canWithdraw && (
-        <button className="unlock-callout" onClick={() => setGameState('WITHDRAW')}>
-          <Wallet size={18} /> Withdraw your credits as SCR
-        </button>
-      )}
+      <div className="unlocks">
+        {run.newBest && run.firstPlace && <p className="unlock-callout new-best"><Trophy size={18} /> New personal best</p>}
+        {run.unlocked.length > 0 && <p className="unlock-callout"><Medal size={18} /> {run.unlocked.join(', ')} unlocked</p>}
+        {run.bonuses.length > 0 && (
+          <div className="unlock-callout"><Medal size={18} /><ul aria-label="Missions complete">{run.bonuses.map((bonus) => <li key={bonus}>{bonus}</li>)}</ul></div>
+        )}
+        {walletConnected && canWithdraw && (
+          <button className="unlock-callout" onClick={() => setGameState('WITHDRAW')}>
+            <Wallet size={18} /> Withdraw your credits as SCR
+          </button>
+        )}
+      </div>
       <div className="button-row">
         <button className="physical-btn" onClick={() => setGameState('MENU')}>Return to Menu</button>
         <button className="physical-btn primary" onClick={startRun}>PLAY AGAIN</button>

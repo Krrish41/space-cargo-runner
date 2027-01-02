@@ -1282,6 +1282,36 @@ button.unlock-callout:hover {
   background: linear-gradient(transparent, #0a0f18 14px);
 }
 
+/* What the run has unlocked, side by side where there is room. */
+.unlocks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.unlocks:not(:empty) {
+  margin-bottom: 12px;
+}
+
+.unlocks .unlock-callout {
+  margin: 0;
+}
+
+/* A laptop window is low: all six numbers in one row, and nothing ends up under the buttons. */
+@media (min-width: 900px) and (min-height: 501px) and (max-height: 820px) {
+  .game-over-panel {
+    width: 840px;
+    padding-top: 22px;
+  }
+
+  .game-over-panel .run-summary-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    margin: 14px 0;
+  }
+}
+
 .failure-reason {
   margin: 0;
   color: #ff5c5c;
