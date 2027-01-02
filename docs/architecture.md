@@ -28,6 +28,8 @@ React screens     <-->  Zustand store  <-->  Phaser scene
 | `lib/savedBoards.ts` | The last leaderboards, shown until the server answers |
 | `lib/pilotKey.ts`, `lib/tickets.ts` | The secret key of this browser, and the tickets for the next runs |
 | `sw.js` | Offline cache |
+| `lib/paints.ts`, `game/paintJob.ts` | How the paints look, in the hangar and in the run |
+| `lib/payments.ts` | Payments for paints that the server has not confirmed yet |
 | `wallet/` | wagmi and viem, only downloaded when somebody uses a wallet |
 | `admin/` | Admin panel at `#/admin`, also a separate download |
 
@@ -38,7 +40,7 @@ Rules that keep it fast:
 - **The scene writes to the store at most 10 times a second**, and each HUD part listens to its own value.
 - **Sprites and floating texts are reused** instead of created again.
 - **Nothing blurs or repaints the running game.** Bars move with `transform`, glows fade with `opacity`.
-- **Everything that moves is on one texture.** `Preloader.ts` puts the 256 px WebP files from `src/assets` and the simple shapes on it. It has room for 12 pictures; a 13th needs a larger `CELL` grid. Only the sky behind them is a second one. With several textures, Phaser builds another graphics program for every number of them it meets, and each one stopped the game for 30 to 80 ms.
+- **Everything that moves is on one texture.** `Preloader.ts` puts the 256 px WebP files from `src/assets` and the simple shapes on it. It has room for 12 pictures, and all 12 are used; a 13th needs a larger `CELL` grid. Only the sky behind them is a second one. With several textures, Phaser builds another graphics program for every number of them it meets, and each one stopped the game for 30 to 80 ms.
 - **What a run needs is prepared before it starts:** the graphics program of the hit flash while loading, and the sound device on the first tap.
 - **A service worker keeps the game files.** A second visit starts from the cache, also without a connection. Wallet and admin code are not cached. The page itself always comes from the network if there is one, so a release is visible on the next visit.
 
@@ -90,6 +92,9 @@ Sound settings, achievements, skins, and completed missions are kept in the brow
 | `POST /api/wallet/bind` | Link a wallet, with a signed message |
 | `POST /api/rewards/sign` | Turn credits into a signed token claim, or into one that waits for the admin |
 | `GET /api/rewards/open` | The withdrawal that is not finished yet, and how many wait behind it |
+| `POST /api/paints/pay` | Check the payment for a paint on the chain, and give the paint |
+| `POST /api/paints/find` | Look for payments of the linked wallet that were never reported |
+| `POST /api/paints/wear` | Put a paint on, or take it off |
 | `/api/admin/*` | Admin panel, behind a password |
 
 An upgrade request says which level it starts from. If the ship is already past it, only the answer got lost, and nothing is bought again.
@@ -145,8 +150,20 @@ Each signature is stored with the contract it is for. If the contract is deploye
 
 An open claim belongs to one wallet. The pilot cannot link another one before it is finished, because each wallet could use its own signature for the same credits.
 
+### Paints for SCR
+
+Three paints for the ship cost SCR instead of credits. They change only how the ship looks: `sim.ts` does not know them.
+
+A purchase is one ordinary token transfer from the linked wallet to `0x…dEaD`, an address nobody has the key to. So the SCR are gone for everybody, and no new contract is needed.
+
+- **The server believes only the chain.** It asks the node for the receipt: the transaction succeeded, it is our contract, the sender is the wallet linked to this pilot, the receiver is the address above, and the amount is the price of a paint.
+- **The amount says which paint was bought.** So a price never changes, and a new paint needs a price of its own.
+- **Each transaction counts once.** Its hash is the key of `PaintPayment`.
+- **A payment is not lost.** The browser notes the transaction before it waits for the network and sends it again after every sign-in. If the browser forgot it, the server asks the block explorer for transfers of this wallet when the hangar opens, and checks each one on the node as above. Without the explorer, only this search is missing.
+- **While a payment is on its way,** the hangar says so and offers no second purchase.
+
 ### Data
 
-`User` (pilot, credits, XP, high score, role, ban), `PilotKey` (browsers of a pilot), `RunTicket` (runs that may still be flown), `Ship` (upgrade levels), `GameSession` (one row per run), `SeasonScore` (best run per pilot and month), `RewardClaim` (withdrawals), `HitCount` (attempts for the limits above), `GameConfig` (one row of settings). See `apps/backend/prisma/schema.prisma`.
+`User` (pilot, credits, XP, high score, role, ban), `PilotKey` (browsers of a pilot), `RunTicket` (runs that may still be flown), `Ship` (upgrade levels), `GameSession` (one row per run), `SeasonScore` (best run per pilot and month), `RewardClaim` (withdrawals), `PaintPayment` (SCR paid for paints), `HitCount` (attempts for the limits above), `GameConfig` (one row of settings). See `apps/backend/prisma/schema.prisma`.
 
 How all of this is published: [deployment.md](deployment.md).

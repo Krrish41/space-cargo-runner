@@ -56,6 +56,16 @@ export const SPACE_CARGO_TOKEN_ABI = [
   // Write functions
   {
     inputs: [
+      { name: 'to', type: 'address' },
+      { name: 'value', type: 'uint256' },
+    ],
+    name: 'transfer',
+    outputs: [{ name: '', type: 'bool' }],
+    stateMutability: 'nonpayable',
+    type: 'function',
+  },
+  {
+    inputs: [
       { name: 'amount', type: 'uint256' },
       { name: 'nonce', type: 'uint256' },
       { name: 'signature', type: 'bytes' },

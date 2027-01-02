@@ -218,7 +218,7 @@
 
 .hangar-screen {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 460px);
   align-items: center;
   gap: 32px;
   width: 100%;
@@ -234,8 +234,29 @@
   padding: 24px;
 }
 
+.hangar-panel .panel-exit {
+  width: 100%;
+  padding: 10px;
+  font-size: var(--text-m);
+}
+
 .skin-grid {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.paint-heading {
+  margin: 16px 0 10px;
+  color: var(--gold);
+  font-size: var(--text-m);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.paint-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -243,11 +264,11 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 2px 14px;
+  gap: 2px 12px;
   min-width: 0;
-  min-height: 72px;
+  min-height: 64px;
   margin: 0;
-  padding: 12px 14px;
+  padding: 10px 12px;
   border: 1px solid rgba(136, 153, 181, 0.3);
   background: rgba(0, 0, 0, 0.35);
   color: #a7b7d3;
@@ -272,6 +293,48 @@
   height: 44px;
   border-radius: 4px;
   box-shadow: 0 0 14px currentColor;
+}
+
+.paint-card {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 4px;
+}
+
+/* A piece of the painted hull. The light moves over it without a new layout. */
+.paint-swatch {
+  display: block;
+  height: 30px;
+  margin-bottom: 4px;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.paint-swatch span {
+  display: block;
+  width: 300%;
+  height: 100%;
+  animation: paint-drift 7s ease-in-out infinite alternate;
+}
+
+@keyframes paint-drift {
+  to { transform: translateX(-66%); }
+}
+
+/* High enough for the longest sentence, so nothing jumps when the state changes. */
+.paint-box {
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  min-height: 116px;
+  margin-top: 12px;
+}
+
+.paint-box .physical-btn {
+  width: 100%;
+  margin: 0;
+  padding: 10px;
+  font-size: var(--text-m);
 }
 
 .skin-card:hover:not(:disabled) { border-color: var(--primary); }
@@ -375,6 +438,17 @@
   }
 
   .hangar-screen .dock-slot { align-self: stretch; height: auto; }
+
+  .hangar-panel { padding: 14px 16px; }
+
+  .hangar-panel .skin-card { gap: 2px 8px; min-height: 58px; padding: 6px 10px; }
+
+  .hangar-panel .skin-card strong,
+  .hangar-panel .skin-card small { font-size: var(--text-s); }
+
+  .paint-heading { margin: 10px 0 8px; }
+
+  .paint-swatch { height: 22px; }
 }
 
 /* A phone held sideways: the name moves into the corner, and the ship stands between the lists. */

@@ -136,12 +136,12 @@ test('another player sees a finished run on the open leaderboard without loading
   await openGame(other);
   await goOnline(other);
   await other.getByRole('button', { name: 'Ranks' }).click();
-  await expect(other.getByText('No runs this month yet.')).toBeVisible();
   await expect(other.locator('.season-info')).toContainText(/^\w+ season, \d+ \w+ left\./);
 
+  // Pilots of other tests may finish a run at the same time, so the board is not always empty.
   const name = (await page.locator('.pilot-name').textContent())!;
+  await expect(other.locator('.runner-list li', { hasText: name })).toHaveCount(0);
   const { score } = await flyRun(page);
-  // Pilots of other tests may finish a run at the same time.
   await expect(other.locator('.runner-list li', { hasText: name })).toHaveText(`${name}${score.toLocaleString('en')}`);
   expect(loads).toBe(1);
   await other.context().close();

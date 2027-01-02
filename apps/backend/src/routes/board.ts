@@ -35,12 +35,12 @@ boardRouter.get('/leaderboard', async (req, res) => {
       });
       const users = await prisma.user.findMany({
         where: { id: { in: best.map((row) => row.userId) } },
-        select: { id: true, username: true, xp: true },
+        select: { id: true, username: true, xp: true, paint: true },
       });
       const byId = new Map(users.map((user) => [user.id, user]));
       const leaderboard = best.flatMap((row) => {
         const user = byId.get(row.userId);
-        return user ? [{ id: publicIdOf(user.id), username: user.username, xp: user.xp, highScore: row._max.score ?? 0 }] : [];
+        return user ? [{ id: publicIdOf(user.id), username: user.username, xp: user.xp, paint: user.paint, highScore: row._max.score ?? 0 }] : [];
       });
       res.json({ success: true, period, leaderboard });
       return;
@@ -50,7 +50,7 @@ boardRouter.get('/leaderboard', async (req, res) => {
       where: { banned: false, highScore: { gt: 0 } },
       orderBy: { highScore: 'desc' },
       take: limit,
-      select: { id: true, username: true, highScore: true, xp: true },
+      select: { id: true, username: true, highScore: true, xp: true, paint: true },
     });
     res.json({ success: true, period, leaderboard: top.map((user) => ({ ...user, id: publicIdOf(user.id) })) });
   } catch (error) {

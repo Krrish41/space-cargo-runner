@@ -7,6 +7,10 @@ export interface PilotProfile {
   coins: number;
   xp: number;
   highScore: number;
+  /** The paint on the ship, or '' for none. Missing in the answer of an older server, as is `paints`. */
+  paint?: string;
+  /** The paints this pilot has bought. */
+  paints?: string[];
 }
 
 export interface ShipLevels {
@@ -24,6 +28,8 @@ export interface LeaderboardEntry {
   username: string;
   highScore: number;
   xp?: number;
+  /** The paint this pilot has on the ship. */
+  paint?: string;
 }
 
 /** The season that is running. A season is a month in UTC, and its id is written as 202612. */
@@ -42,6 +48,7 @@ export interface FeedItem {
   /** The season the run counts for. Only in runs that come in live. */
   season?: number;
   at?: string;
+  paint?: string;
 }
 
 // ===== Game economy / difficulty config (admin-tunable) =====

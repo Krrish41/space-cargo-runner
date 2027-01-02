@@ -40,6 +40,7 @@ The tests in `e2e/` use a separate build (`dist-e2e`, made with `VITE_E2E=1`). O
 - `game.spec.ts`: steering, HUD, drawing, pause, resizing, crash and restart, that a run needs no new graphics programs, and that a locked ship does not look like a button.
 - `server.spec.ts`: real runs, flown by `autopilot.ts`, are accepted and credited once, also after a lost answer or a sleeping server; a new release during a run, tickets, upgrades, a leaderboard that moves while it is open, live feed, admin panel, damaged data in the browser.
 - `wallet.spec.ts`: linking and withdrawing with a fake wallet that signs with a real key. It copies what real ones do: MetaMask that does not know the network, the MetaMask app on Android that appears late, another account, a second wallet in the same browser, one that never answers, an iPad that says it is a Mac, a MacBook with a touch screen. Also a token contract that is missing or was replaced. No request reaches the real chain.
+- `paints.spec.ts`: buying a paint with a fake wallet on a fake chain, too few SCR, a refused payment, a page that was closed after the payment, and the paint in the run and on the board.
 - `offline.spec.ts`: a second visit without a connection.
 - `readable.spec.ts`: every screen and state on a computer, a small laptop, a phone, and a phone held sideways. No text under 14 px, no result under 17 px, nothing to tap under 44 x 44 px, nothing cut off or taller than the screen, equal heights in a row. It saves a picture of each state in `test-results`, to be looked at.
 - `mobile.spec.ts`: touch, sound, and that every button can be reached and no text runs off the screen. It does this on small phones, phones with a notch, both also held sideways, and on a tablet. The test writes the notch and the toolbar of the browser into the styles, because a computer has neither.
@@ -75,7 +76,7 @@ Last done, with a new wallet each time:
 | 31 December 2026 | 13.61.1 for Chrome, with a copy of the live contract on a local chain | Link, reload, add the network, cancel, finish five old withdrawals one after the other, make a new one |
 | 31 December 2026 | Chrome, on the live site and SecureChain | The first real withdrawal: 100 SCR, block 46305424 |
 
-Not done yet: the MetaMask app on an iPhone.
+Not done yet: the MetaMask app on an iPhone, and buying a paint with a real wallet.
 
 The Android app needs no phone: the Android emulator, the APK from MetaMask's GitHub releases, and `adb reverse tcp:5192 tcp:5192` (the same for 3191) are enough. The game page can be inspected with `chrome://inspect`. The app adds a network only if its RPC address starts with `https`.
 

@@ -95,9 +95,9 @@ const ACHIEVEMENTS: { id: string; name: string; description: string; reached: (r
 
 const SKINS: { id: string; name: string; color: string; unlock: string; reached: (run: RunTotals) => boolean }[] = [
   { id: 'standard', name: 'Standard Courier', color: '#00ffcc', unlock: 'Unlocked', reached: () => true },
-  { id: 'magenta', name: 'Pulse Runner', color: '#ff00ff', unlock: 'Reach 500m', reached: (run) => run.distance >= 500 },
-  { id: 'gold', name: 'Aureate Hauler', color: '#ffd166', unlock: 'Collect 10 cargo in one run', reached: (run) => run.cargoCollected >= 10 },
-  { id: 'ace', name: 'Void Ace', color: '#ff4444', unlock: 'Survive 90s in one run', reached: (run) => run.timeSurvived >= 90 },
+  { id: 'magenta', name: 'Pulse Runner', color: '#ff00ff', unlock: '500m in one run', reached: (run) => run.distance >= 500 },
+  { id: 'gold', name: 'Aureate Hauler', color: '#ffd166', unlock: '10 cargo in one run', reached: (run) => run.cargoCollected >= 10 },
+  { id: 'ace', name: 'Void Ace', color: '#ff4444', unlock: '90s in one run', reached: (run) => run.timeSurvived >= 90 },
 ];
 
 export interface GameState {
@@ -135,6 +135,8 @@ export interface GameState {
   soundEnabled: boolean;
   musicEnabled: boolean;
   selectedSkinId: string;
+  /** The paint that the hangar shows on the ship before it is bought. */
+  paintPreview: string | null;
   achievements: Achievement[];
   missions: Mission[];
   shipSkins: ShipSkin[];
@@ -186,6 +188,7 @@ export const useStore = create<GameState>((set, get) => ({
   soundEnabled: storage.get('soundEnabled') !== 'false',
   musicEnabled: storage.get('musicEnabled') !== 'false',
   selectedSkinId: storage.get('selectedSkinId') || 'standard',
+  paintPreview: null,
   achievements: ACHIEVEMENTS.map(({ id, name, description }) => ({
     id, name, description, unlocked: storage.get(`achievement:${id}`) === 'true',
   })),

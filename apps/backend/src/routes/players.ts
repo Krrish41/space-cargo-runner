@@ -256,6 +256,7 @@ export function playersRouter(io: Server): Router {
       xp,
       highScore: score,
       season: seasonOf(at),
+      paint: updated.paint,
       at: at.toISOString(),
     });
     res.json({ success: true, score, missions, user: toOwnProfile(updated) });

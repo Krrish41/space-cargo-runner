@@ -39,7 +39,7 @@ const bestOf = (seasonId: number, take: number) => prisma.seasonScore.findMany({
   where: { seasonId, user: { banned: false } },
   orderBy: [{ score: 'desc' }, { updatedAt: 'asc' }],
   take,
-  select: { score: true, user: { select: { id: true, username: true, xp: true } } },
+  select: { score: true, user: { select: { id: true, username: true, xp: true, paint: true } } },
 });
 
 /** The board of the season that is running, and who won the last one. */

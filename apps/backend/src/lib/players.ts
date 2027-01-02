@@ -26,6 +26,8 @@ export function toOwnProfile(user: UserWithShip) {
     coins: user.coins,
     xp: user.xp,
     highScore: user.highScore,
+    paint: user.paint,
+    paints: user.paints,
     ship: user.ship,
   };
 }

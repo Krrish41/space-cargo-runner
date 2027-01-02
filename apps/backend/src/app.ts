@@ -5,6 +5,7 @@ import { Server } from 'socket.io';
 import { countInDatabase, rateLimit } from './lib/rateLimit';
 import adminRouter from './routes/admin';
 import { boardRouter } from './routes/board';
+import paintsRouter from './routes/paints';
 import { playersRouter } from './routes/players';
 import rewardsRouter from './routes/rewards';
 import shipRouter from './routes/ship';
@@ -49,6 +50,7 @@ export function createServer() {
   app.use('/api', playerLimit, playersRouter(io));
   app.use('/api/ship', shipRouter);
   app.use('/api/rewards', rewardsRouter);
+  app.use('/api/paints', paintsRouter);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ success: false, message: 'Not found' });

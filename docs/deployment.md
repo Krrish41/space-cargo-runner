@@ -28,6 +28,7 @@ Before the build, `scripts/save-records.mjs` asks the backend for the ten best f
 | `GAME_SERVER_PRIVATE_KEY` | Key that signs the withdrawals. Its address must have `GAME_SERVER_ROLE` in the contract. Use a new key that holds no money, never the one of your own wallet |
 | `CHAIN_ID` | 34 |
 | `RPC_URL` | `https://mainnet-rpc.scai.network` |
+| `EXPLORER_URL` | Optional. `https://explorer.securechain.ai`, where the server looks for forgotten payments |
 
 The build runs `prisma db push`, so new tables and columns are added by the deploy. A change that would delete data stops the build; make such a change by hand. That also holds for the way back to a commit without a table that now has rows: drop the table first, or the old version is not built. `https://space-cargo-api.vercel.app/api/health` names the commit that is running.
 

@@ -110,6 +110,8 @@ export const state = <T>(page: Page, read: (s: ReturnType<typeof useStore.getSta
   page.evaluate(`(${read.toString()})(window.__scr.store.getState())`) as Promise<T>;
 
 interface StoredPilot {
+  paint: string;
+  paints: string[];
   id: string;
   username: string;
   coins: number;

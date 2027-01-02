@@ -11,8 +11,8 @@ export const FRAGMENT = `
 precision highp float;
 uniform sampler2D plate, ship, title;
 uniform vec2 size, pointer, lamp, plateAt, plateSize, gate, gateHalf, shipAt, shipSize, titleAt, titleSize;
-uniform vec3 color;
-uniform float time, floorAt, roll, zoom, launch, thrust, titleOn, dim, power;
+uniform vec3 color, hullFrom, hullTo, shine;
+uniform float painted, time, floorAt, roll, zoom, launch, thrust, titleOn, dim, power;
 
 const vec3 LUMA = vec3(0.3, 0.59, 0.11);
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -114,6 +114,15 @@ void main() {
       vec3 half1 = normalize(normalize(towards) + vec3(0.0, 0.0, 1.0));
       float lamps;
       vec3 body = relit(hull.rgb, 1.7, lamps);
+      // A bought paint: two colours drift over the metal, and a light runs along it from time to time.
+      if (painted > 0.0) {
+        float flow = 0.5 + 0.5 * sin(at.x * 3.4 + at.y * 5.2 + here * 2.5 + sin(at.y * 4.0 - time * 0.31) * 1.3 + time * 0.55);
+        vec3 coat = mix(hullTo, hullFrom, flow) * (0.10 + 1.75 * here);
+        float run = fract(time * 0.16) * 2.4 - 0.7;
+        float streak = exp(-pow((at.y + abs(at.x - 0.5) * 0.55 - run) * 9.0, 2.0));
+        coat += shine * streak * (0.10 + 1.3 * here);
+        body = mix(body, coat, painted * 0.86 * (1.0 - min(1.0, lamps * 5.0)));
+      }
       body = body * (0.52 + 1.15 * lit) + vec3(0.8, 0.92, 1.0) * pow(max(0.0, dot(normal, half1)), 34.0) * lit * 0.4 * (0.2 + here);
       // Light of the gate from ahead, and of the sign from above.
       body += (color * 0.10 + vec3(0.03, 0.05, 0.07)) * smoothstep(0.75, 0.0, at.y) * (0.4 + here * 2.0);

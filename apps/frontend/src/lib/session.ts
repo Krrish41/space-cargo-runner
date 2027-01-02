@@ -4,6 +4,7 @@ import { useStore } from '../store/useStore';
 import { api, ApiError, publicApi } from './api';
 import { BOARD_SIZE } from './board';
 import { followRuns } from './liveRuns';
+import { payments } from './payments';
 import { runQueue } from './runQueue';
 import { savedBoards } from './savedBoards';
 import { storage } from './storage';
@@ -25,6 +26,9 @@ interface TicketOffer {
   tickets?: Ticket[];
 }
 
+/** The paint on the ship, as long as the server has not been told. */
+const WEAR_KEY = 'scr:wear';
+
 const RETRY_SECONDS = [5, 10, 20, 40, 60];
 
 let started = false;
@@ -35,6 +39,8 @@ let flushing: Promise<void> | null = null;
 
 function applyServerPilot(pilot: ServerPilot): void {
   const { ship, ...user } = pilot;
+  // What the player has chosen here counts until the server knows it.
+  user.paint = storage.get(WEAR_KEY) ?? user.paint;
   storage.set('userId', user.id);
   useStore.getState().applyProfile(user, ship ? { shieldLevel: ship.shieldLevel, fuelLevel: ship.fuelLevel } : undefined);
 }
@@ -90,6 +96,8 @@ async function signIn(): Promise<void> {
     void listenToFeed();
     await flushRuns();
     if (runQueue.all().length === 0) attempt = 0;
+    void sendWear();
+    for (const { hash } of payments.all()) await sendPayment(hash).catch(() => undefined);
   } catch (error) {
     if (error instanceof ApiError && error.status === 426) {
       useStore.setState({ connection: 'outdated' });
@@ -287,6 +295,70 @@ export async function linkWallet(address: string, sign: (message: string) => Pro
   // The answer can be another pilot, who needs tickets of their own.
   void refillTickets();
   return null;
+}
+
+/** Puts a bought paint on the ship, or takes it off with ''. It shows at once, and the server hears of it when it can. */
+export function wearPaint(paint: string): void {
+  storage.set(WEAR_KEY, paint);
+  const { user, applyProfile } = useStore.getState();
+  applyProfile({ ...user, paint });
+  if (useStore.getState().connection === 'online') void sendWear();
+}
+
+async function sendWear(): Promise<void> {
+  const paint = storage.get(WEAR_KEY);
+  if (paint === null) return;
+  try {
+    await api('/api/paints/wear', { paint });
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.temporary) return;
+  }
+  if (storage.get(WEAR_KEY) === paint) storage.remove(WEAR_KEY);
+}
+
+/** Tells the server about a payment. True if the paint is there, false while the network has not confirmed it. */
+export async function sendPayment(hash: string): Promise<boolean> {
+  try {
+    const answer = await api<{ waiting?: boolean; user: ServerPilot }>('/api/paints/pay', { hash });
+    if (answer.waiting) return false;
+    storage.remove(WEAR_KEY);
+    applyServerPilot(answer.user);
+  } catch (error) {
+    // 409: it can still be good for the pilot of another wallet, so it is kept.
+    if (error instanceof ApiError && !error.temporary && error.status !== 409) payments.remove(hash);
+    throw error;
+  }
+  payments.remove(hash);
+  return true;
+}
+
+const following = new Map<string, Promise<string | null>>();
+
+/** Asks the server until the network has confirmed the payment for this paint, also if its box is closed. Resolves to a problem, or null. */
+export function followPayment(paint: string): Promise<string | null> {
+  let answer = following.get(paint);
+  if (!answer) {
+    answer = askUntilPaid(paint).finally(() => following.delete(paint));
+    following.set(paint, answer);
+  }
+  return answer;
+}
+
+async function askUntilPaid(paint: string): Promise<string | null> {
+  for (let payment = payments.underway(paint); payment; payment = payments.underway(paint)) {
+    try {
+      if (await sendPayment(payment.hash)) return null;
+    } catch (error) {
+      return error instanceof ApiError && error.status ? error.message : "The server can't be reached. Your payment is saved here and is sent again.";
+    }
+    await new Promise((done) => setTimeout(done, 2500));
+  }
+  return null;
+}
+
+/** Lets the server look on the chain for payments that nobody has told it about. */
+export async function findPayments(): Promise<void> {
+  applyServerPilot((await api<{ user: ServerPilot }>('/api/paints/find', {})).user);
 }
 
 interface RewardAnswer {

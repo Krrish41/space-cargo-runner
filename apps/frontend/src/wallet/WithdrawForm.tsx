@@ -269,7 +269,7 @@ function Form() {
                     {openClaim.isFetching ? 'Checking...' : 'CHECK AGAIN'}
                   </button>
                 ) : (
-                  <button key="send" type="submit" className="physical-btn withdraw-btn" disabled={!valid || busy}>{label}</button>
+                  <button key="send" type="submit" className="physical-btn primary withdraw-btn" disabled={!valid || busy}>{label}</button>
                 )}
               </>
             )}
@@ -277,7 +277,7 @@ function Form() {
         </>
       )}
 
-      {!finished && <p className="withdraw-about">SCR is the game's own token on SecureChain. It has no price, and the game does not take it back.</p>}
+      <p className="withdraw-about">SCR is the game's own token on SecureChain. It has no price, and it buys paints for your ship.</p>
     </div>
   );
 }

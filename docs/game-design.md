@@ -131,6 +131,8 @@ Ship skins create lightweight replay goals:
 - Aureate Hauler: collect 10 cargo in one run.
 - Void Ace: survive 90 seconds.
 
+Three paints cost SCR instead: Liquid Steel (100), Northern Light (250) and Ember Core (500). They give withdrawing a purpose and no advantage in a run.
+
 ## Audio and Visual Feedback
 
 The game uses:

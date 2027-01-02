@@ -4,6 +4,7 @@ import { TOUCH } from '../../lib/device';
 import { formatDay, formatTimeLeft, pilotName, seasonName, seasonNow } from '../../lib/format';
 import { storage } from '../../lib/storage';
 import { useStore } from '../../store/useStore';
+import { PilotName } from '../PilotName';
 
 const TUTORIAL_KEY = 'tutorialSeen';
 /** Runs older than this are not news any more. */
@@ -87,7 +88,7 @@ function FlightBoard() {
           </h2>
           <ol className="top-flights">
             {top.map((pilot) => (
-              <li key={pilot.id}><span>{pilotName(pilot.username)}</span> <strong className="stat-value">{pilot.highScore.toLocaleString('en')}</strong></li>
+              <li key={pilot.id}><span><PilotName {...pilot} /></span> <strong className="stat-value">{pilot.highScore.toLocaleString('en')}</strong></li>
             ))}
           </ol>
         </>

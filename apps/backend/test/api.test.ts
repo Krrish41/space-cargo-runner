@@ -13,6 +13,7 @@ import { after, before, beforeEach, mock, test } from 'node:test';
 import { ethers } from 'ethers';
 import { io as connectLive } from 'socket.io-client';
 import { autopilot, fly as flyWith } from '../../../e2e/autopilot';
+import { BURN_ADDRESS, PAINTS } from '../../../packages/shared/src/paints';
 import * as shared from '../../../packages/shared/src/scoring';
 import type { LeaderboardEntry as Entry } from '../../../packages/shared/src/types';
 import { CONTRACT_ADDRESS as contract } from '../../frontend/src/contracts/SpaceCargoToken';
@@ -25,12 +26,28 @@ if (!databaseName.endsWith('_test')) {
   throw new Error(`Refusing to run: these tests empty the database, and "${databaseName}" does not end in "_test".`);
 }
 
-// A stand-in for the blockchain node that answers nonces(address).
+interface Payment { hash: string; token: string; from: string; to: string; value: bigint; status: string; mined: boolean; listed: boolean }
+/** Transfers on the stand-in chain. Only those that are `listed` are known to the explorer. */
+let payments: Payment[] = [];
+const inTopic = (address: string) => ethers.zeroPadValue(address, 32);
+const receiptOf = (hash: string) => {
+  const paid = payments.find((payment) => payment.hash === hash);
+  if (!paid?.mined) return null;
+  const topics = [ethers.id('Transfer(address,address,uint256)'), inTopic(paid.from), inTopic(paid.to)];
+  return { status: paid.status, logs: paid.status === '0x1' ? [{ address: paid.token, topics, data: ethers.toBeHex(paid.value, 32) }] : [] };
+};
+
+// A stand-in for the blockchain node that answers nonces(address) and receipts, and for the explorer.
 let chainNonce = 0;
 let chainUp = true;
 /** False as if nobody had deployed the contract: the node then answers with nothing. */
 let contractThere = true;
 const rpc = http.createServer((req, res) => {
+  if (req.method === 'GET') {
+    const result = payments.filter(({ listed }) => listed).map(({ hash, from, to, value }) => ({ hash, from: from.toLowerCase(), to: to.toLowerCase(), value: String(value) }));
+    res.end(JSON.stringify({ message: 'OK', result }));
+    return;
+  }
   let body = '';
   req.on('data', (part) => (body += part));
   req.on('end', () => {
@@ -38,10 +55,10 @@ const rpc = http.createServer((req, res) => {
       res.writeHead(500).end();
       return;
     }
-    const answer = (call: { id: number; method: string }) => ({
+    const answer = (call: { id: number; method: string; params: string[] }) => ({
       jsonrpc: '2.0',
       id: call.id,
-      result: call.method === 'eth_chainId' ? '0x22' : !contractThere ? '0x' : ethers.zeroPadValue(ethers.toBeHex(chainNonce), 32),
+      result: call.method === 'eth_chainId' ? '0x22' : call.method === 'eth_getTransactionReceipt' ? receiptOf(call.params[0]) : !contractThere ? '0x' : ethers.zeroPadValue(ethers.toBeHex(chainNonce), 32),
     });
     const parsed = JSON.parse(body);
     res.setHeader('content-type', 'application/json');
@@ -63,8 +80,10 @@ let ip = 1;
 
 before(async () => {
   await new Promise<void>((done) => rpc.listen(0, '127.0.0.1', done));
+  const node = `http://127.0.0.1:${(rpc.address() as AddressInfo).port}`;
   Object.assign(process.env, {
-    RPC_URL: `http://127.0.0.1:${(rpc.address() as AddressInfo).port}`,
+    RPC_URL: node,
+    EXPLORER_URL: node,
     GAME_SERVER_PRIVATE_KEY: signer.privateKey,
     CHAIN_ID: '34',
     ADMIN_PASSWORD: 'test-password',
@@ -96,6 +115,7 @@ beforeEach(async () => {
   chainNonce = 0;
   chainUp = true;
   contractThere = true;
+  payments = [];
   ip += 1; // each test gets its own rate-limit bucket
 });
 
@@ -897,7 +917,100 @@ test('bad input gets a clean error', async () => {
   assert.equal((await get('/nope')).status, 404);
 });
 
+/** The pilot's wallet sends SCR to the address that nobody can open, or whatever `more` says. */
+function pay(from: string, price: number, more: Partial<Payment> = {}) {
+  const payment = { hash: ethers.hexlify(crypto.randomBytes(32)), token: contract, from, to: BURN_ADDRESS, value: ethers.parseEther(String(price)), status: '0x1', mined: true, listed: false, ...more };
+  payments.push(payment);
+  return payment.hash;
+}
+async function painter() {
+  const pilot = await newPilot();
+  const { wallet } = await linkWallet(pilot);
+  return { ...pilot, wallet: wallet.address };
+}
+
+test('a payment in SCR gives the paint once, and everybody sees it', async () => {
+  const pilot = await painter();
+  const hash = pay(pilot.wallet, 250, { mined: false });
+  assert.deepEqual((await post('/paints/pay', { hash }, pilot.key)).body, { success: true, waiting: true });
+  payments[0].mined = true;
+  const answers = await Promise.all([1, 2, 3].map(() => post('/paints/pay', { hash: hash.toUpperCase().replace('0X', '0x') }, pilot.key)));
+  for (const { status, body } of answers) {
+    assert.equal(status, 200);
+    assert.deepEqual([body.paint, body.user.paint, body.user.paints], ['aurora', 'aurora', ['aurora']]);
+  }
+  assert.equal(await prisma.paintPayment.count(), 1);
+
+  await flyWithTicket(pilot, 5);
+  for (const period of ['season', 'weekly', 'allTime']) {
+    assert.equal((await get(`/leaderboard?period=${period}`)).body.leaderboard[0].paint, 'aurora', period);
+  }
+  assert.equal((await post('/paints/wear', { paint: '' }, pilot.key)).body.user.paint, '');
+  // Sending the old payment again does not change what the pilot has chosen since.
+  assert.equal((await post('/paints/pay', { hash }, pilot.key)).body.user.paint, '');
+  assert.equal((await post('/paints/wear', { paint: 'aurora' }, pilot.key)).body.user.paint, 'aurora');
+  for (const paint of ['ember', 'nonsense', null, ['aurora']]) assert.equal((await post('/paints/wear', { paint }, pilot.key)).status, 400);
+});
+
+test('a wrong payment gives no paint', async () => {
+  const pilot = await painter();
+  const other = await painter();
+  const wrong: [string, string, number][] = [
+    ['another token', pay(pilot.wallet, 100, { token: ethers.Wallet.createRandom().address }), 400],
+    ['another receiver', pay(pilot.wallet, 100, { to: other.wallet }), 400],
+    ['too little', pay(pilot.wallet, 99), 400],
+    ['a little too much', pay(pilot.wallet, 0, { value: ethers.parseEther('100') + 1n }), 400],
+    ['failed on the chain', pay(pilot.wallet, 100, { status: '0x0' }), 400],
+    ['another wallet', pay(ethers.Wallet.createRandom().address, 100), 409],
+    ['the wallet of another pilot', pay(other.wallet, 100), 409],
+    ['no transaction', 'abc', 400],
+  ];
+  for (const [what, hash, status] of wrong) assert.equal((await post('/paints/pay', { hash }, pilot.key)).status, status, what);
+  assert.equal((await post('/paints/pay', { hash: pay(pilot.wallet, 100) }, (await newPilot()).key)).status, 409, 'a pilot without a wallet');
+  assert.deepEqual((await stored(pilot)).paints, []);
+  assert.equal(await prisma.paintPayment.count(), 0);
+
+  // The chain cannot be asked: the page keeps the payment and sends it again.
+  const hash = pay(pilot.wallet, 100);
+  chainUp = false;
+  const unreachable = await post('/paints/pay', { hash }, pilot.key);
+  assert.equal(unreachable.status, 503);
+  assert.match(unreachable.body.message, /not lost/);
+  chainUp = true;
+  assert.equal((await post('/paints/pay', { hash }, pilot.key)).status, 200);
+
+  // The wallet moves on to another pilot. What it has paid before stays used.
+  await prisma.user.update({ where: { id: pilot.id }, data: { walletAddress: null } });
+  await prisma.user.update({ where: { id: other.id }, data: { walletAddress: pilot.wallet } });
+  assert.equal((await post('/paints/pay', { hash }, other.key)).status, 409);
+  assert.deepEqual((await stored(other)).paints, []);
+});
+
+test('a payment that nobody told the server about is found', async () => {
+  const pilot = await painter();
+  pay(pilot.wallet, 100, { listed: true });
+  pay(pilot.wallet, 500, { listed: true });
+  pay(pilot.wallet, 77, { listed: true });
+  // The explorer alone is not enough: this one is not on the chain.
+  pay(pilot.wallet, 250, { listed: true, mined: false });
+  const { body } = await post('/paints/find', {}, pilot.key);
+  assert.deepEqual(body.user.paints.sort(), ['ember', 'steel']);
+  assert.deepEqual((await post('/paints/find', {}, pilot.key)).body.user.paints.length, 2);
+  assert.equal(await prisma.paintPayment.count(), 2);
+
+  // Without an answer from the explorer, the hangar still opens.
+  const { EXPLORER_URL } = process.env;
+  process.env.EXPLORER_URL = 'http://127.0.0.1:9';
+  assert.equal((await post('/paints/find', {}, pilot.key)).status, 200);
+  process.env.EXPLORER_URL = EXPLORER_URL;
+});
+
 test('the copies of the shared code agree', async () => {
+  const paints = await import('../src/lib/paints');
+  assert.deepEqual(paints.PAINTS.map(({ id, price }) => [id, price]), PAINTS.map(({ id, price }) => [id, price]));
+  assert.equal(paints.BURN_ADDRESS, BURN_ADDRESS);
+  assert.equal(new Set(PAINTS.map(({ price }) => price)).size, PAINTS.length, 'two paints with one price');
+
   const { TOKEN_CONTRACT } = await import('../src/lib/chain');
   const read = (path: string) => fs.readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   assert.equal(read('../src/lib/sim.ts'), read('../../../packages/shared/src/sim.ts'), 'copy packages/shared/src/sim.ts to apps/backend/src/lib/sim.ts');

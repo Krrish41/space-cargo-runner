@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lookOf, wornPaint } from '../lib/paints';
 import { useStore } from '../store/useStore';
 import type { GameScreen } from '../store/useStore';
 import './dock.css';
@@ -50,7 +51,9 @@ function whenDocked(): Promise<void> {
  */
 export function Dock() {
   const screen = useStore((state) => state.gameState);
-  const color = useStore((state) => state.shipSkins.find(({ id }) => id === state.selectedSkinId)?.color ?? '#00ffcc');
+  const paint = useStore((state) => lookOf(state.paintPreview) ?? wornPaint(state.user));
+  const skinColor = useStore((state) => state.shipSkins.find(({ id }) => id === state.selectedSkinId)?.color ?? '#00ffcc');
+  const color = paint?.glow ?? skinColor;
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<DockRenderer | null>(null);
   const [drawn, setDrawn] = useState(false);
@@ -118,6 +121,7 @@ export function Dock() {
         ship: boxOf(shipSlot),
         title: hasSign ? drawSign(heading) : null,
         color,
+        paint,
         dim: screen === 'MENU' ? 0 : screen === 'HANGAR' ? 0.12 : 0.62,
       });
     };
@@ -130,7 +134,7 @@ export function Dock() {
       observer.disconnect();
       window.removeEventListener('scroll', measure, { capture: true });
     };
-  }, [screen, flying, color, drawn]);
+  }, [screen, flying, color, paint, drawn]);
 
   useEffect(() => {
     const renderer = scene.current;

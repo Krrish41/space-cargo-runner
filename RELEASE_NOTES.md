@@ -2,6 +2,8 @@
 
 ## 2 January 2027
 
+- SCR now buy something: three paints for the ship in the hangar, for 100, 250 and 500 SCR. You see a paint on your ship before you buy it, and it shows in the run and beside your name on the leaderboard. It does not make the ship faster or stronger. The SCR you pay are destroyed.
+- On a phone held sideways, the withdraw window shows the whole address of the token.
 - The withdraw window shows both places side by side: credits in the game, SCR in the wallet. It says what leaves, what arrives, and that only the network fee is paid.
 - An unfinished withdrawal says on which day its credits left the game, so nobody wonders why they stay the same. If more are waiting, they can be finished one after the other without closing the window.
 - The low hum is gone. In its place the game plays calm music with chords and a melody, which gets a little livelier during a run.

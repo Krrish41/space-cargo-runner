@@ -66,6 +66,16 @@ function drawAtlas(pictures: (HTMLImageElement | null)[]): { canvas: HTMLCanvasE
     frames.push([SPRITES[index], x, y, size, size]);
   });
 
+  // The ship without its own colours, for the paints. It takes the last free place.
+  const [bareX, bareY] = [3 * CELL + MARGIN, 2 * CELL + MARGIN];
+  const bare = pen.getImageData(MARGIN, MARGIN, size, size);
+  for (let i = 0; i < bare.data.length; i += 4) {
+    const [red, green, blue] = bare.data.subarray(i, i + 3);
+    bare.data.fill(Math.min(255, (red * 0.35 + green * 0.35 + blue * 0.3) * 2.1 + 14), i, i + 3);
+  }
+  pen.putImageData(bare, bareX, bareY);
+  frames.push(['ship-bare', bareX, bareY, size, size]);
+
   // The simplest shapes are drawn here instead of being loaded. They go below the pictures.
   const top = 3 * CELL + MARGIN;
   circle('star', MARGIN, top, 16);

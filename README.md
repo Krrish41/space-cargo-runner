@@ -17,7 +17,7 @@ A space arcade game for the browser. You steer a cargo ship through asteroids, m
 - Ship upgrades, missions, achievements and ship skins
 - A leaderboard with monthly seasons that moves while you look at it, and a live feed of finished runs
 - Playable without the server: finished runs wait in the browser and are sent later
-- Optional: link a wallet and withdraw credits as SCR on SecureChain. SCR is the game's own token and not a way to earn money: its contract creates it for withdrawals and has no function to buy it or to exchange it for anything
+- Optional: link a wallet and withdraw credits as SCR on SecureChain. SCR is the game's own token and not a way to earn money: its contract creates it for withdrawals and has no function to buy it or to exchange it for anything. Three paints for the ship can be paid with it; the SCR are destroyed
 - An admin panel for pilots, runs, withdrawals and game settings
 
 [How to play](docs/game-guide.md) describes every hazard and power-up.

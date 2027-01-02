@@ -10,7 +10,7 @@ import { connectWallet, installWallet } from './fake-wallet';
 import { addOldWithdrawals, agePilot, API, crash, giveCredits, goOnline, openGame, sleepServer, startQuietRun, test } from './helpers';
 
 const NAMES = ['Ace One', 'guest_1f0a22bc', 'WWWWWWWWWWWWWWWWWWWW', 'Nova', 'guest_77aa01cd', 'Captain Long-Name', 'Ada', 'Kepler', 'Io', 'Vega'];
-const BOARD = NAMES.map((username, i) => ({ id: `pilot-${i}`, username, highScore: 41_250 - i * 3811 }));
+const BOARD = NAMES.map((username, i) => ({ id: `pilot-${i}`, username, highScore: 41_250 - i * 3811, paint: ['steel', 'aurora', 'ember', ''][i % 4] }));
 
 /** What makes a screen hard to read or to use: tiny text, text that is cut off, small buttons, and things of unequal height in one row. */
 function findProblems(): string[] {
@@ -44,7 +44,8 @@ function findProblems(): string[] {
   for (const box of document.querySelectorAll('.crt-panel, .flight-board, .mission-chip, .withdraw-box, .wallet-modal, .player-id-panel, .hud-dashboard-center, .admin-header, .admin-modal')) {
     const { left, right, top, bottom } = box.getBoundingClientRect();
     if (!box.matches('.withdraw-box') && (top < 0 || bottom > innerHeight)) problems.add(`taller than the screen: ${name(box)}`);
-    for (const part of box.querySelectorAll('*')) {
+    // The light in a paint swatch is wider than the swatch, which cuts it off.
+    for (const part of box.querySelectorAll(':not(.paint-swatch > span)')) {
       const edges = part.getBoundingClientRect();
       if (seen(part) && edges.width > 0 && (edges.right > right + 1 || edges.left < left - 1)) problems.add(`sticks out of ${name(box)}: ${name(part)}`);
     }

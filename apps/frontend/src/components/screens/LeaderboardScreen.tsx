@@ -3,6 +3,7 @@ import type { LeaderboardPeriod } from 'shared';
 import { formatDay, formatTimeLeft, pilotName, seasonName, seasonNow } from '../../lib/format';
 import { loadLeaderboard } from '../../lib/session';
 import { useStore } from '../../store/useStore';
+import { PilotName } from '../PilotName';
 import { Panel } from './Panel';
 
 const PERIODS: { id: LeaderboardPeriod; label: string; empty: string }[] = [
@@ -82,7 +83,7 @@ function Runners({ empty }: { empty: string }) {
         return (
           // With the score in its key, a row that has just changed fades in.
           <li key={`${runner.id} ${runner.highScore}`} className={`fade-in-ticker ${own ? 'own' : ''}`}>
-            <span>{pilotName(runner.username)}{own && ' (You)'}</span>
+            <span><PilotName {...runner} />{own && ' (You)'}</span>
             <span className="stat-value">{runner.highScore.toLocaleString('en')}</span>
           </li>
         );

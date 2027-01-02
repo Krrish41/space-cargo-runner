@@ -90,6 +90,9 @@ export async function installWallet(page: Page, { knowsNetwork = true, refusal =
   return {
     address: account.address,
     other: accounts[1].address,
+    /** What this wallet holds, and whether its payments get into a block. */
+    hold: (purse: { scr?: number; scai?: number; mined?: boolean }) =>
+      fetch(`http://127.0.0.1:${E2E_CHAIN_PORT}`, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'test_wallet', params: [account.address, purse] }) }),
     count: (method: string) => requests.filter((request) => request.method === method).length,
     /** The player picks the other account in the wallet, which tells the page. */
     switchAccount: async () => {

@@ -1,4 +1,5 @@
 import { launch } from '../lib/launch';
+import type { PaintLook } from '../lib/paints';
 import { FRAGMENT, VERTEX } from './shader';
 
 /** Where things are in the pictures of the hangar, as a share of their width and height. */
@@ -25,6 +26,7 @@ export interface View {
   ship: Box | null;
   title: { box: Box; picture: HTMLCanvasElement } | null;
   color: string;
+  paint?: PaintLook;
   dim: number;
 }
 
@@ -41,6 +43,7 @@ const GOOD_MS = 10;
 const BLURRIEST = 0.35;
 
 const mix = (from: number, to: number, share: number) => from + (to - from) * share;
+const rgb = (color: string) => [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16) / 255);
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 const smooth = (from: number, to: number, value: number) => {
   const share = clamp((value - from) / (to - from));
@@ -61,7 +64,7 @@ export class DockRenderer {
   private places = new Map<string, WebGLUniformLocation | null>();
   private view: View = { ship: null, title: null, color: '#00ffcc', dim: 0 };
   private titlePicture: HTMLCanvasElement | null = null;
-  private now = { x: 0, y: 0, width: 0, title: 0, dim: 0, color: [0, 1, 0.8], thrust: 0.32, ready: false };
+  private now = { x: 0, y: 0, width: 0, title: 0, dim: 0, color: [0, 1, 0.8], painted: 0, thrust: 0.32, ready: false };
   private pointer = { x: 0, y: 0, toX: 0, toY: 0 };
   private frame = 0;
   private last = 0;
@@ -236,7 +239,9 @@ export class DockRenderer {
     now.y = mix(now.y, place.y + place.height / 2, share);
     now.width = mix(now.width, shipWidth, share);
     now.dim = mix(now.dim, view.dim, share);
-    const wanted = [1, 3, 5].map((at) => parseInt(view.color.slice(at, at + 2), 16) / 255);
+    const wanted = rgb(view.color);
+    now.painted = mix(now.painted, view.paint ? 1 : 0, share);
+    if (view.paint) this.paint = view.paint;
     now.color = now.color.map((value, i) => mix(value, wanted[i], share));
     now.ready = true;
 
@@ -281,6 +286,11 @@ export class DockRenderer {
     set('titleSize', title.width, title.height);
     gl.uniform2f(this.places.get('pointer') ?? null, pointer.x, pointer.y);
     gl.uniform3f(this.places.get('color') ?? null, now.color[0], now.color[1], now.color[2]);
+    plain('painted', this.paint ? now.painted : 0);
+    if (this.paint) {
+      const { hull, shine } = this.paint;
+      for (const [name, value] of [['hullFrom', hull[0]], ['hullTo', hull[1]], ['shine', shine]]) gl.uniform3fv(this.places.get(name) ?? null, rgb(value));
+    }
     plain('time', clock % 600);
     plain('roll', -pointer.x * 0.05 * (1 - flight));
     plain('zoom', zoom);
@@ -294,6 +304,8 @@ export class DockRenderer {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  /** Stays while the colour fades after a paint was taken off. */
+  private paint: PaintLook | null = null;
   private titleBox: Box = { x: 0, y: 0, width: 1, height: 1 };
 
   private texture(unit: number, name: string, source: TexImageSource | null): void {

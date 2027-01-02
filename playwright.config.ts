@@ -47,6 +47,7 @@ export default defineConfig({
         ADMIN_PASSWORD: E2E_ADMIN_PASSWORD,
         ADMIN_TOKEN_SECRET: 'e2e-secret',
         RPC_URL: `http://127.0.0.1:${E2E_CHAIN_PORT}`,
+        EXPLORER_URL: `http://127.0.0.1:${E2E_CHAIN_PORT}`,
         CHAIN_ID: '34',
         // A well-known development key. It holds nothing.
         GAME_SERVER_PRIVATE_KEY: '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80',

@@ -1566,11 +1566,30 @@ button.unlock-callout:hover {
   font-size: var(--text-m);
 }
 
-/* As large as the button in the box above it. */
-.withdraw-panel .panel-exit {
-  width: calc(100% - 32px);
+/* Two equal buttons, together as wide as the one in the box above them. */
+.panel-exits {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 16px 0;
+}
+
+.crt-panel .panel-exits .physical-btn {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
   padding: 10px;
   font-size: var(--text-m);
+}
+
+.paint-mark {
+  display: inline-block;
+  width: 9px;
+  height: 14px;
+  margin-right: 8px;
+  border-radius: 3px;
+  vertical-align: -2px;
 }
 
 /* ===== Records, hangar, leaderboard ===== */

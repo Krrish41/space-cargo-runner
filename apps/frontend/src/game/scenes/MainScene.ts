@@ -2,10 +2,12 @@ import Phaser from 'phaser';
 import { fieldFor, SHIP_MARGIN, SHIP_SIZE, Simulation, SteeringLog, TICK_MS } from 'shared';
 import type { Direction, Entity, EntityKind, SimEvent } from 'shared';
 import { launch } from '../../lib/launch';
+import { wornPaint } from '../../lib/paints';
 import { tickets } from '../../lib/tickets';
 import type { Flight } from '../../lib/tickets';
 import { useStore } from '../../store/useStore';
 import type { GameState } from '../../store/useStore';
+import { PaintJob } from '../paintJob';
 import { POWER_UPS } from '../powerUps';
 import { GameSound } from '../sound';
 import { ATLAS, SHAPE_SCALE, SKY } from './Preloader';
@@ -109,6 +111,7 @@ export class MainScene extends Phaser.Scene {
   private halos: Phaser.GameObjects.Image[] = [];
   private flames: Phaser.GameObjects.Image[] = [];
   private shipLight!: Phaser.GameObjects.Image;
+  private paintJob!: PaintJob;
   private effects: Phaser.GameObjects.Image[] = [];
   private labels = new Map<string, Phaser.GameObjects.Text[]>();
   private sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -129,6 +132,7 @@ export class MainScene extends Phaser.Scene {
     this.shipLight = this.addLight('glow').setDisplaySize(SHIP_SIZE * 2.4, SHIP_SIZE * 2.4).setAlpha(SHIP_LIGHT);
     this.flames = [0, 1].map(() => this.addLight('flame').setOrigin(0.5, 0.1));
     this.ship = this.add.image(0, 0, ATLAS, 'ship');
+    this.paintJob = new PaintJob(this);
     this.sparks = this.add.particles(0, 0, ATLAS, {
       frame: 'spark',
       speed: { min: 40, max: 260 },
@@ -390,6 +394,7 @@ export class MainScene extends Phaser.Scene {
     } else if (this.handingOver) this.handingOver = false;
     else return;
     for (const part of [this.ship, ...this.flames]) part.setAlpha(launch.shown);
+    if (launch.shown < 1) this.paintJob.hide();
     this.shipLight.setAlpha(SHIP_LIGHT * launch.shown);
   }
 
@@ -401,6 +406,8 @@ export class MainScene extends Phaser.Scene {
     this.ship.setPosition(lerp(sim.lastShipX, sim.shipX, share), sim.shipY + below).setAngle(-90 + sim.direction * 6);
     this.paintShip(sim);
     this.drawEngines(sim, arrival);
+    const paint = wornPaint(useStore.getState().user);
+    if (paint) this.paintJob.draw(this.ship, paint, sim.elapsedMs, this.ship.y + ENGINE.back, !CALM.matches);
     this.moveSky(sim.totals().distance);
 
     const { entities } = sim;
@@ -453,20 +460,24 @@ export class MainScene extends Phaser.Scene {
     const hurt = now < sim.invulnerableUntil;
     this.ship.setAlpha(hurt && Math.floor((sim.invulnerableUntil - now) / 100) % 2 === 1 ? 0.3 : 1);
 
-    if (sim.powerUpEnds.has('Shield')) this.ship.setTint(POWER_UPS.Shield.color);
-    else if (hurt) this.ship.setTint(0xff3366);
-    else if (now < this.flash.until) this.ship.setTint(this.flash.color);
-    else this.paintSkin();
+    const signal = sim.powerUpEnds.has('Shield') ? POWER_UPS.Shield.color : hurt ? 0xff3366 : now < this.flash.until ? this.flash.color : null;
+    if (signal === null) this.paintSkin();
+    else this.ship.setTint(signal);
   }
 
   private paintSkin() {
-    if (useStore.getState().selectedSkinId === 'standard') this.ship.clearTint();
-    else this.ship.setTint(this.skinColor());
+    const { selectedSkinId, user } = useStore.getState();
+    const paint = wornPaint(user);
+    const picture = paint ? 'ship-bare' : 'ship';
+    if (this.ship.frame.name !== picture) this.ship.setFrame(picture);
+    this.ship.clearTint();
+    if (paint) this.paintJob.coat(this.ship, paint, CALM.matches ? 0 : this.sim?.elapsedMs ?? 0);
+    else if (selectedSkinId !== 'standard') this.ship.setTint(this.skinColor());
   }
 
   private skinColor(): number {
-    const { shipSkins, selectedSkinId } = useStore.getState();
-    return parseInt((shipSkins.find(({ id }) => id === selectedSkinId)?.color ?? '#00ffcc').slice(1), 16);
+    const { shipSkins, selectedSkinId, user } = useStore.getState();
+    return parseInt((wornPaint(user)?.glow ?? shipSkins.find(({ id }) => id === selectedSkinId)?.color ?? '#00ffcc').slice(1), 16);
   }
 
   private showStatus(sim: Simulation, time: number) {
@@ -596,6 +607,7 @@ export class MainScene extends Phaser.Scene {
 
   private hideLights() {
     for (const light of [...this.flames, ...this.halos, this.shipLight]) light.setVisible(false);
+    this.paintJob.hide();
   }
 
   /** Phaser shakes the world to a new place in every picture, six times as often on a screen with 360 Hz. Here each place stays for one tick. */

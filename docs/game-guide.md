@@ -106,6 +106,14 @@ The Hangar contains unlockable skins:
 - Aureate Hauler: unlocked by collecting 10 cargo in one run. It steers slightly faster.
 - Void Ace: unlocked by surviving 90 seconds.
 
+Below them are three paints for SCR, the token you get when you withdraw credits:
+
+- Liquid Steel: 100 SCR.
+- Northern Light: 250 SCR.
+- Ember Core: 500 SCR.
+
+A tap shows a paint on your ship before you pay. Buying needs a linked wallet and a little SCAI for the network fee. The SCR are destroyed: nobody gets them, and you cannot get them back. A paint changes the hull, the engine flame and the mark beside your name on the leaderboard, but nothing about how the ship flies. It belongs to your pilot, so you have it on every device.
+
 ## Technical Documentation
 
 - [Architecture](architecture.md): how the game, the server, and the deployment work.
