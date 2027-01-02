@@ -13,6 +13,7 @@ import { after, before, beforeEach, mock, test } from 'node:test';
 import { ethers } from 'ethers';
 import { io as connectLive } from 'socket.io-client';
 import { autopilot, fly as flyWith } from '../../../e2e/autopilot';
+import { afterRun, completed, dailyGoals, dayOf, LONG_WAY, MOST_MISSION_COINS, noProgress } from '../../../packages/shared/src/missions';
 import { BURN_ADDRESS, PAINTS } from '../../../packages/shared/src/paints';
 import * as shared from '../../../packages/shared/src/scoring';
 import type { LeaderboardEntry as Entry } from '../../../packages/shared/src/types';
@@ -178,6 +179,17 @@ function findSeed(fits: (totals: RunTotals) => boolean, steer?: typeof drift): n
   throw new Error('No seed fits');
 }
 
+/** The credits of a new pilot after these runs, with the missions of today, as the browser counts them. */
+function coinsAfter(...flown: RunTotals[]): number {
+  const today = dayOf(Date.now());
+  let progress = noProgress(today);
+  return flown.reduce((coins, run) => {
+    const before = progress;
+    progress = afterRun(before, run, today);
+    return completed(before, progress).reduce((sum, mission) => sum + mission.coins, coins + run.coins);
+  }, 0);
+}
+
 async function linkWallet(pilot: Pilot, wallet = ethers.Wallet.createRandom() as ethers.HDNodeWallet) {
   const issuedAt = Date.now();
   const signature = await wallet.signMessage(link.walletLinkMessage(wallet.address, pilot.publicId, issuedAt));
@@ -267,7 +279,7 @@ test('a run is played again by the server and saved once', async () => {
   assert.equal(first.body.score, runs.scoreOf(totals));
   assert.equal(first.body.user.highScore, runs.scoreOf(totals));
   const saved = await stored(pilot);
-  assert.ok(saved.coins >= totals.coins && saved.coins <= totals.coins + 120);
+  assert.equal(saved.coins, coinsAfter(totals));
 
   const retry = await post('/user/sync', body, pilot.key);
   assert.equal(retry.body.duplicate, true);
@@ -278,11 +290,11 @@ test('a run is played again by the server and saved once', async () => {
 
 test('the same run sent many times at once is credited once', async () => {
   const pilot = await newPilot();
-  const seed = findSeed((totals) => totals.coins > 0 && totals.cargoCollected < 12, drift);
+  const seed = findSeed((totals) => totals.coins > 0, drift);
   const { totals, body } = fly(seed, await ticketFor(pilot, seed), {}, drift);
   const all = await Promise.all(Array.from({ length: 6 }, () => post('/user/sync', body, pilot.key)));
   assert.ok(all.every((res) => res.status === 200));
-  assert.equal((await stored(pilot)).coins, totals.coins);
+  assert.equal((await stored(pilot)).coins, coinsAfter(totals));
 });
 
 test('forged runs are refused', async () => {
@@ -377,19 +389,92 @@ test('difficulty comes from the ticket, and old tickets are cleared away', async
   await call('PUT', '/admin/config', { difficultySpeedScale: 1, difficultySpawnScale: 1 }, await adminHeaders());
 });
 
-test('a lower score does not replace the high score, and mission bonuses are paid once', async () => {
+test('a lower score does not replace the high score, and the steps of the long way are paid once', async () => {
   const pilot = await newPilot();
   await prisma.user.update({ where: { id: pilot.id }, data: { airtimeSeconds: 3600 } });
   const good = findSeed((totals) => totals.distance >= 750 && totals.cargoCollected >= 12);
   const first = await flyWithTicket(pilot, good);
-  assert.deepEqual(first.response.body.missions, ['mission-distance', 'mission-cargo']);
-  assert.equal(first.response.body.user.coins, first.totals.coins + 120);
+  const steps = (missions: string[]) => missions.filter((id) => LONG_WAY.some((step) => step.id === id));
+  assert.ok(steps(first.response.body.missions).includes('mission-distance') && steps(first.response.body.missions).includes('mission-cargo'));
+  assert.equal(first.response.body.user.coins, coinsAfter(first.totals));
   const second = await flyWithTicket(pilot, good);
-  assert.deepEqual(second.response.body.missions, []);
-  assert.equal(second.response.body.user.coins, 2 * first.totals.coins + 120);
+  assert.deepEqual(steps(second.response.body.missions), []);
+  assert.equal(second.response.body.user.coins, coinsAfter(first.totals, first.totals));
 
   const short = await flyWithTicket(pilot, findSeed((totals) => totals.distance < 700, drift), drift);
   assert.equal(short.response.body.user.highScore, runs.scoreOf(first.totals));
+});
+
+/** Saves a run of this pilot as if it had been flown at that time. */
+const savedRun = (pilot: Pilot, createdAt: Date, more = {}) => prisma.gameSession.create({ data: { userId: pilot.id, createdAt, ...more } });
+
+test('the missions of the day are paid once, also with two runs at the same moment', async () => {
+  const today = dayOf(Date.now());
+  const pilot = await newPilot();
+  await prisma.user.update({ where: { id: pilot.id }, data: { airtimeSeconds: 3600 } });
+  // All but one of every mission of today, so each of the two runs would complete what is added up.
+  const [far, cargo, third] = dailyGoals(today);
+  const added = third.field === 'runs' ? third.target - 1 : 1;
+  const midnight = new Date(today * 86_400_000);
+  for (let i = 0; i < added; i += 1) await savedRun(pilot, midnight, i ? {} : { cargoCollected: cargo.target - 1, distance: far.target - 1, seconds: 1 });
+  const seed = findSeed((totals) => totals.cargoCollected > 1 && totals.distance >= far.target && totals.timeSurvived >= 50);
+  const both = await Promise.all([flyWithTicket(pilot, seed), flyWithTicket(pilot, seed)]);
+  const paid = both.flatMap(({ response }) => response.body.missions as string[]);
+  assert.equal(new Set(paid).size, paid.length, `paid twice: ${paid}`);
+  assert.ok(paid.includes(far.id) && paid.includes(cargo.id));
+  const bonus = [...dailyGoals(today), ...LONG_WAY].filter(({ id }) => paid.includes(id)).reduce((sum, { coins }) => sum + coins, 0);
+  assert.equal((await stored(pilot)).coins, 2 * both[0].totals.coins + bonus);
+
+  const { progress, now } = (await post('/auth', {}, pilot.key)).body;
+  assert.deepEqual([progress.day, progress.today.runs, progress.today.cargo], [today, added + 2, cargo.target - 1 + 2 * both[0].totals.cargoCollected]);
+  assert.ok(Math.abs(now - Date.now()) < 5000);
+});
+
+test('a new day begins at midnight in UTC, and only what was flown since counts for it', async () => {
+  const pilot = await newPilot();
+  const midnight = dayOf(Date.now()) * 86_400_000;
+  await savedRun(pilot, new Date(midnight - 1), { distance: 9000, cargoCollected: 80, seconds: 100 });
+  await savedRun(pilot, new Date(midnight), { distance: 10, cargoCollected: 1, seconds: 2 });
+  const { today, ever } = (await post('/auth', {}, pilot.key)).body.progress;
+  assert.deepEqual(today, { runs: 1, distance: 10, cargo: 1, seconds: 2, bestDistance: 10, bestCargo: 1, bestSeconds: 2 });
+  assert.deepEqual(ever, { runs: 2, distance: 9010, cargo: 81, seconds: 102, bestDistance: 9000, bestCargo: 80, bestSeconds: 100 });
+});
+
+test('every day has three missions worth at most 150 credits, and the same three only after 60 days', () => {
+  const days = Array.from({ length: 60 }, (_, i) => dailyGoals(dayOf(Date.now()) + i));
+  for (const goals of days) {
+    assert.ok(goals.length === 3 && goals.reduce((sum, { coins }) => sum + coins, 0) <= 150);
+    assert.ok(goals.some(({ field }) => field.startsWith('best')) && goals.some(({ field }) => !field.startsWith('best')));
+  }
+  assert.equal(new Set(days.map((goals) => goals.map(({ id }) => id).join())).size, 60);
+  const all = completed(noProgress(1), afterRun(noProgress(1), { distance: 1e6, cargoCollected: 1e6, timeSurvived: 1e6 }, 1));
+  assert.ok(all.reduce((sum, { coins }) => sum + coins, 0) <= MOST_MISSION_COINS);
+});
+
+test('the records name the best place at the end of a season, and the finished withdrawals', async () => {
+  const [pilot, ...others] = await Promise.all(Array.from({ length: 12 }, newPilot));
+  const records = async () => {
+    const { bestPlace, withdrawals } = (await get('/records', pilot.key)).body;
+    return [bestPlace, withdrawals];
+  };
+  assert.deepEqual(await records(), [null, 0]);
+  const enter = (who: Pilot, seasonId: number, score: number, updatedAt = new Date(0)) => prisma.seasonScore.create({ data: { userId: who.id, seasonId, score, updatedAt } });
+  await enter(pilot, seasons.seasonOf(new Date()), 900);
+  assert.equal((await records())[0], null, 'the season that is running has no end yet');
+  await enter(pilot, 202611, 100, new Date(5));
+  await Promise.all(others.map((other, i) => enter(other, 202611, 101 + i)));
+  assert.equal((await records())[0], 11, 'nobody counts further than ten');
+  await enter(pilot, 202612, 100, new Date(5));
+  await enter(others[0], 202612, 200);
+  await enter(others[1], 202612, 100);
+  await enter(others[2], 202612, 100, new Date(9));
+  assert.equal((await records())[0], 3, 'of two equal scores the earlier one is in front');
+  await prisma.user.update({ where: { id: others[0].id }, data: { banned: true } });
+  assert.equal((await records())[0], 2);
+  const claim = { userId: pilot.id, walletAddress: contract, amount: 100, nonce: 0, signature: '' };
+  await prisma.rewardClaim.createMany({ data: [{ ...claim, claimed: true }, { ...claim, claimed: true, status: 'rejected' }, claim] });
+  assert.equal((await records())[1], 1);
+  assert.equal((await get('/records')).status, 401);
 });
 
 test('banned pilots cannot save runs and leave the leaderboard and feed', async () => {
@@ -1014,13 +1099,10 @@ test('the copies of the shared code agree', async () => {
   const { TOKEN_CONTRACT } = await import('../src/lib/chain');
   const read = (path: string) => fs.readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   assert.equal(read('../src/lib/sim.ts'), read('../../../packages/shared/src/sim.ts'), 'copy packages/shared/src/sim.ts to apps/backend/src/lib/sim.ts');
+  assert.equal(read('../src/lib/missions.ts'), read('../../../packages/shared/src/missions.ts'), 'copy packages/shared/src/missions.ts to apps/backend/src/lib/missions.ts');
   for (const run of [{ distance: 0, coins: 0, cargoCollected: 0, timeSurvived: 0 }, { distance: 4321, coins: 960, cargoCollected: 61, timeSurvived: 99 }]) {
     assert.equal(runs.scoreOf(run), shared.computeScore(run));
     assert.equal(runs.xpOf(runs.scoreOf(run)), shared.computeXp(shared.computeScore(run)));
-  }
-  for (const bonus of runs.MISSION_BONUSES) {
-    const rule = shared.MISSIONS.find((mission) => mission.id === bonus.id);
-    assert.deepEqual([rule?.target, rule?.bonusCoins, rule?.bonusXp], [bonus.target, bonus.coins, bonus.xp]);
   }
   const now = Date.now();
   assert.equal(link.walletLinkMessage(contract, 'abc', now), shared.walletLinkMessage(contract, 'abc', now));

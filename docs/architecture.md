@@ -20,6 +20,7 @@ React screens     <-->  Zustand store  <-->  Phaser scene
 | `dock/` | The hangar behind the start page, and the launch out of it |
 | `components/` | HUD, player panel, and one file per screen in `components/screens` |
 | `packages/shared/src/sim.ts` | The rules of a run: movement, spawning, collisions, fuel, power-ups |
+| `packages/shared/src/missions.ts` | The missions of a day, the long way, and when one is reached |
 | `game/scenes/MainScene.ts` | Plays `sim.ts`, draws it, and records the steering |
 | `store/useStore.ts` | State shared by the game and the UI |
 | `lib/launch.ts` | Where the ship of the run is, so that the ship from the hangar flies there |
@@ -28,6 +29,7 @@ React screens     <-->  Zustand store  <-->  Phaser scene
 | `lib/savedBoards.ts` | The last leaderboards, shown until the server answers |
 | `lib/pilotKey.ts`, `lib/tickets.ts` | The secret key of this browser, and the tickets for the next runs |
 | `sw.js` | Offline cache |
+| `lib/progress.ts`, `lib/achievements.ts` | What the pilot has done so far, and the achievements that a run can reach |
 | `lib/paints.ts`, `game/paintJob.ts` | How the paints look, in the hangar and in the run |
 | `lib/payments.ts` | Payments for paints that the server has not confirmed yet |
 | `wallet/` | wagmi and viem, only downloaded when somebody uses a wallet |
@@ -35,7 +37,7 @@ React screens     <-->  Zustand store  <-->  Phaser scene
 
 Rules that keep it fast:
 
-- **Only the menu loads first.** Phaser, the wallet code, and the admin panel are separate files.
+- **Only the menu loads first.** Phaser, the hangar, the records, the wallet code, and the admin panel are separate files.
 - **Builds contain only the parts of Phaser the game uses** (`apps/frontend/phaser-lite.js`). The dev server uses all of Phaser, so a missing part shows up in the browser tests, not in development.
 - **The scene writes to the store at most 10 times a second**, and each HUD part listens to its own value.
 - **Sprites and floating texts are reused** instead of created again.
@@ -74,7 +76,7 @@ The free server and its database sleep when nobody plays, and a server can alway
 5. The server uses the run id as the key of the saved run. The same run sent twice is credited once.
 6. The leaderboards from the last visit stay on the screen with their date, until fresh ones arrive. A first visit gets the all-time records that were saved when the site was built ([deployment.md](deployment.md)). A saved season is not shown once its month is over.
 
-Sound settings, achievements, skins, and completed missions are kept in the browser only.
+Sound settings and the chosen skin are kept in the browser only.
 
 ## Backend (`apps/backend/src`)
 
@@ -84,9 +86,10 @@ Sound settings, achievements, skins, and completed missions are kept in the brow
 | `GET /api/config` | Prices and difficulty set by the admin |
 | `GET /api/leaderboard?period=season\|weekly\|allTime` | Best scores. For the season also its time left and the last winner |
 | `GET /api/feed` | Latest runs |
-| `POST /api/auth` | Return the pilot of this browser's key, or create one. Also returns tickets |
+| `POST /api/auth` | Return the pilot of this browser's key, or create one. Also returns tickets and the progress |
 | `POST /api/tickets` | More tickets |
 | `POST /api/user/sync` | Play a finished run again and save the result |
+| `GET /api/records` | What only the achievements need: the best place at the end of a season, and finished withdrawals |
 | `POST /api/user/rename` | Change the pilot name |
 | `POST /api/ship/upgrade` | Buy a shield or fuel level |
 | `POST /api/wallet/bind` | Link a wallet, with a signed message |
@@ -116,6 +119,15 @@ An event reaches only the pages that are connected to the same instance of the s
 
 **A page is connected only while somebody is looking at it** (`lib/liveRuns.ts`): not in a hidden tab, and not after ten minutes without a touch or a key. Otherwise a forgotten tab would keep the server busy. After every new connection the page asks for what it missed.
 
+### Missions and achievements
+
+Every day has three missions, the same for everybody. `missions.ts` chooses them by the number of the day in UTC, so nothing has to run at midnight, and the same three come back only after 60 days. Beside them is a longer way of nine steps, each paid once.
+
+- **Nothing notes that a mission was paid.** In the transaction that saves a run, the server adds up the runs that are already saved (`lib/progress.ts`). A mission that was not reached before this run and is reached with it is paid with this run. Runs of one pilot are saved one after the other, so two at the same moment cannot both be paid.
+- **One query reads the whole progress,** once per sign-in and once per saved run, with the index on `userId`.
+- **The browser counts the same way,** with the same file, and adds the runs that the server does not have yet. The answer also names the time of the server, so a wrong clock shows the right day.
+- **The achievements are worked out from the same numbers,** plus upgrades, paints, finished withdrawals and the best place at the end of a season. So earlier runs count, and every browser of the pilot shows the same. What an older version had noted in a browser stays reached there.
+
 ### Trust
 
 - **The browser's key is the password.** Each browser makes a random key and sends it with every request. The server stores only its hash (`PilotKey`). A pilot has one key per browser that signed in with the pilot's wallet.
@@ -135,7 +147,7 @@ The game asks the wallet for as little as possible, and only after a tap. MetaMa
 - **Another account in the wallet** never takes over the pilot by itself. The game asks which one to keep.
 - **During a run** the game asks nothing.
 
-The rules of a run, the score and wallet-message formulas, and the address of the token contract exist twice, once for the game and once in the backend, because the backend folder is built on its own. An API test compares them.
+The rules of a run, the missions, the score and wallet-message formulas, and the address of the token contract exist twice, once for the game and once in the backend, because the backend folder is built on its own. An API test compares them.
 
 ### Withdrawals
 

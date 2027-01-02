@@ -86,11 +86,6 @@ export function scoreOf(run: RunTotals): number {
 
 export const xpOf = (score: number): number => Math.floor(score / 10);
 
-export const MISSION_BONUSES = [
-  { id: 'mission-distance', field: 'distance', target: 750, coins: 0, xp: 75 },
-  { id: 'mission-cargo', field: 'cargoCollected', target: 12, coins: 120, xp: 0 },
-] as const;
-
 /**
  * Air time stops a program from playing faster than real time. Every second that
  * passes adds one second of play, up to an hour, and every run uses up its length.

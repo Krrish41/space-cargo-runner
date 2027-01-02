@@ -451,6 +451,17 @@
   .paint-swatch { height: 22px; }
 }
 
+/* A small phone: the missions need their place, so the name and the ship get smaller, and what has just landed is in Ranks. */
+@media (max-width: 600px) and (min-height: 501px) and (max-height: 700px) {
+  .menu-screen { grid-template-rows: auto minmax(84px, 1fr) auto auto; gap: 6px; }
+
+  .menu-screen .neon-title { font-size: clamp(1.6rem, 8.6vw, 3rem); }
+
+  .flight-board .comms-item { display: none; }
+
+  .mission-chip { padding: 6px 8px 8px; }
+}
+
 /* A phone held sideways: the name moves into the corner, and the ship stands between the lists. */
 @media (max-height: 500px) and (min-width: 601px) {
   .menu-screen {

@@ -8,6 +8,7 @@ The scripts in `scripts/measure` write every number on this page themselves. Run
 | `npm run measure:live` | `npm run test:db` first |
 | `npm run measure:replay` | Edge (Windows) or Chrome. For other browsers name them: `npm run measure:replay -- msedge webkit firefox` |
 | `npm run measure:sound` | Edge (Windows) or Chrome |
+| `npm run measure:targets` | |
 
 The first two use a database of their own, `scr_measure_test`, and never the one from your `.env`. Times depend on the computer, so close what else is running first.
 
@@ -58,6 +59,22 @@ These are numbers, not ears: they say that nothing hisses, clips or clicks, not 
 
 Measured on 2 January 2027 by `scripts/measure/sound.ts`, rendered by Edge or Chrome 159.0.4402.78 with the code of the game.
 <!-- /sound -->
+
+## How far a run goes
+
+The targets of the missions and achievements come from this table.
+
+<!-- targets -->
+| Pilot | Distance | Cargo | Time |
+| :--- | ---: | ---: | ---: |
+| Beginner, first ship | 2,599m / 3,387m / 4,934m | 15 / 22 / 37 | 42 s / 51 s / 71 s |
+| Practised, first ship | 4,011m / 5,019m / 7,850m | 28 / 39 / 65 | 59 s / 72 s / 107 s |
+| Good, shield and fuel at level 3 | 11,047m / 15,797m / 25,282m | 94 / 126 / 203 | 147 s / 207 s / 325 s |
+
+Each cell says what three of four runs reach, what every second run reaches, and what one of ten reaches. 3,000 runs for each pilot, flown with the rules of the game on eight window sizes, each with a random seed. The pilots are the test pilot, who steers wrong for a third of a second on average 60, 12, 2 times a minute. They are programs, not people.
+
+Measured on 2 January 2027 by `scripts/measure/targets.ts`: 12th Gen Intel Core i7-12700H, Windows 11 Pro, Node 24.19.0.
+<!-- /targets -->
 
 ## Replay check
 

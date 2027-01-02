@@ -2,6 +2,10 @@
 
 ## 2 January 2027
 
+- Three new missions every day, the same for everybody, for up to 150 credits together. Some count one run, some everything you fly that day. The start page shows them.
+- The three missions from before are now the first part of a longer way with nine steps. What you have reached stays reached.
+- 17 achievements instead of 4, with the progress for those you don't have yet. They count your earlier runs too.
+- Missions, achievements and unlocked skins belong to your pilot now, so you see them in every browser where you are signed in.
 - SCR now buy something: three paints for the ship in the hangar, for 100, 250 and 500 SCR. You see a paint on your ship before you buy it, and it shows in the run and beside your name on the leaderboard. It does not make the ship faster or stronger. The SCR you pay are destroyed.
 - On a phone held sideways, the withdraw window shows the whole address of the token.
 - The withdraw window shows both places side by side: credits in the game, SCR in the wallet. It says what leaves, what arrives, and that only the network fee is paid.

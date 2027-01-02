@@ -1,10 +1,11 @@
 import { DEFAULT_GAME_CONFIG, RULES_VERSION, walletLinkMessage } from 'shared';
-import type { FeedItem, GameConfig, LeaderboardEntry, LeaderboardPeriod, PilotProfile, Season, ShipLevels } from 'shared';
+import type { FeedItem, GameConfig, LeaderboardEntry, LeaderboardPeriod, PilotProfile, Progress, Season, ShipLevels } from 'shared';
 import { useStore } from '../store/useStore';
 import { api, ApiError, publicApi } from './api';
 import { BOARD_SIZE } from './board';
 import { followRuns } from './liveRuns';
 import { payments } from './payments';
+import { setServerTime } from './progress';
 import { runQueue } from './runQueue';
 import { savedBoards } from './savedBoards';
 import { storage } from './storage';
@@ -20,6 +21,13 @@ import type { Ticket } from './tickets';
  */
 
 type ServerPilot = PilotProfile & { ship: ShipLevels | null };
+
+interface PilotAnswer {
+  user: ServerPilot;
+  /** What the pilot has done so far, and the time of the server. Only after a sign-in and a run. */
+  progress?: Progress;
+  now?: number;
+}
 
 interface TicketOffer {
   rules?: number;
@@ -37,12 +45,13 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let connecting: Promise<void> | null = null;
 let flushing: Promise<void> | null = null;
 
-function applyServerPilot(pilot: ServerPilot): void {
+function applyServerPilot({ user: pilot, progress, now }: PilotAnswer): void {
   const { ship, ...user } = pilot;
+  if (now) setServerTime(now);
   // What the player has chosen here counts until the server knows it.
   user.paint = storage.get(WEAR_KEY) ?? user.paint;
   storage.set('userId', user.id);
-  useStore.getState().applyProfile(user, ship ? { shieldLevel: ship.shieldLevel, fuelLevel: ship.fuelLevel } : undefined);
+  useStore.getState().applyProfile(user, ship ? { shieldLevel: ship.shieldLevel, fuelLevel: ship.fuelLevel } : undefined, progress);
 }
 
 const setWalletNeeded = (walletNeeded: boolean) => {
@@ -82,11 +91,11 @@ async function signIn(): Promise<void> {
   clearTimeout(retryTimer);
   try {
     // The key in the request says who this is. The id is only for pilots from before keys existed.
-    const answer = await api<{ user: ServerPilot; walletNeeded?: boolean } & TicketOffer>('/api/auth', {
+    const answer = await api<PilotAnswer & { walletNeeded?: boolean } & TicketOffer>('/api/auth', {
       userId: storage.get('userId') ?? undefined,
       tickets: tickets.missing(useStore.getState().user.publicId ?? ''),
     });
-    applyServerPilot(answer.user);
+    applyServerPilot(answer);
     if (answer.walletNeeded) setWalletNeeded(true);
     useStore.setState({ connection: 'online' });
     storeTickets(answer.user.publicId, answer);
@@ -140,9 +149,9 @@ async function sendRuns(): Promise<void> {
   for (let run = runQueue.all()[0]; run; run = runQueue.all()[0]) {
     if (useStore.getState().connection !== 'online') return;
     try {
-      const { user } = await api<{ user: ServerPilot }>('/api/user/sync', { userId: storage.get('userId'), ...run });
+      const answer = await api<PilotAnswer>('/api/user/sync', { userId: storage.get('userId'), ...run });
       runQueue.remove(run.runId);
-      applyServerPilot(user);
+      applyServerPilot(answer);
       void lookForFirstPlace(run.score);
     } catch (error) {
       if (error instanceof ApiError && !error.temporary) {
@@ -261,8 +270,7 @@ async function pilotAction(path: string, body: Record<string, unknown>): Promise
   try {
     // Credits from the last run must be on the server before they can be spent.
     await flushRuns();
-    const { user } = await api<{ user: ServerPilot }>(path, { userId: storage.get('userId'), ...body });
-    applyServerPilot(user);
+    applyServerPilot(await api<PilotAnswer>(path, { userId: storage.get('userId'), ...body }));
     return null;
   } catch (error) {
     return error instanceof ApiError ? error.message : 'Something went wrong. Try again.';
@@ -319,10 +327,10 @@ async function sendWear(): Promise<void> {
 /** Tells the server about a payment. True if the paint is there, false while the network has not confirmed it. */
 export async function sendPayment(hash: string): Promise<boolean> {
   try {
-    const answer = await api<{ waiting?: boolean; user: ServerPilot }>('/api/paints/pay', { hash });
+    const answer = await api<PilotAnswer & { waiting?: boolean }>('/api/paints/pay', { hash });
     if (answer.waiting) return false;
     storage.remove(WEAR_KEY);
-    applyServerPilot(answer.user);
+    applyServerPilot(answer);
   } catch (error) {
     // 409: it can still be good for the pilot of another wallet, so it is kept.
     if (error instanceof ApiError && !error.temporary && error.status !== 409) payments.remove(hash);
@@ -358,7 +366,21 @@ async function askUntilPaid(paint: string): Promise<string | null> {
 
 /** Lets the server look on the chain for payments that nobody has told it about. */
 export async function findPayments(): Promise<void> {
-  applyServerPilot((await api<{ user: ServerPilot }>('/api/paints/find', {})).user);
+  applyServerPilot(await api<PilotAnswer>('/api/paints/find', {}));
+}
+
+/** What the achievements need besides the progress. The last answer is kept for a visit without the server. */
+export interface Honours {
+  /** The best place at the end of a season. 11 stands for every place behind the first ten. */
+  bestPlace: number | null;
+  withdrawals: number;
+}
+const HONOURS_KEY = 'scr:honours';
+export const savedHonours = (): Honours | null => storage.getJson<Honours>(HONOURS_KEY);
+export async function loadHonours(): Promise<Honours> {
+  const { bestPlace, withdrawals } = await api<Honours>('/api/records');
+  storage.setJson(HONOURS_KEY, { bestPlace, withdrawals });
+  return { bestPlace, withdrawals };
 }
 
 interface RewardAnswer {

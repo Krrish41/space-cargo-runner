@@ -1,0 +1,141 @@
+/* The records: missions of today, the long way, achievements. Loads together with the page. */
+
+.records-panel section + section { margin-top: 26px; }
+
+.record-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 14px;
+  margin-bottom: 10px;
+  color: #9fb0ce;
+  font-family: var(--body);
+}
+
+.record-heading h3 {
+  margin: 0;
+  color: #fff;
+  font-size: var(--text-l);
+}
+
+.records-panel small { color: #9fb0ce; font-size: var(--text-s); }
+
+.record-meter {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(58, 72, 99, 0.6);
+}
+
+.record-meter div {
+  height: 100%;
+  background: var(--primary);
+  transform-origin: left;
+}
+
+.daily-row,
+.way-row,
+.achievement-card {
+  padding: 12px 14px;
+  border: 1px solid rgba(58, 72, 99, 0.9);
+  border-radius: var(--radius-button);
+  background: rgba(0, 0, 0, 0.35);
+  color: #c4d2e8;
+  font-family: var(--body);
+  text-align: left;
+}
+
+.daily-list,
+.way-list,
+.achievement-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.daily-row {
+  display: grid;
+  align-content: space-between;
+  gap: 6px;
+}
+
+.daily-row strong,
+.way-title strong,
+.achievement-card strong { color: #fff; }
+
+.daily-row span { display: flex; align-items: center; gap: 4px; color: var(--gold); }
+
+.daily-row.completed { border-color: rgba(0, 255, 204, 0.7); }
+
+.daily-row.completed span { color: var(--primary); }
+
+.way-list { grid-template-columns: minmax(0, 1fr); }
+
+.way-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.way-row ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.way-row li { display: grid; align-content: start; gap: 2px; color: #9fb0ce; }
+
+.way-row .record-meter { margin-bottom: 6px; }
+
+.way-row li strong { display: flex; align-items: center; gap: 4px; color: #c4d2e8; }
+
+.way-row li.completed strong { color: var(--primary); }
+
+.achievement-group h4 {
+  margin: 14px 0 8px;
+  color: #9fb0ce;
+  font-family: var(--body);
+  font-size: var(--text-m);
+  font-weight: 500;
+}
+
+.achievement-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.achievement-card > div { display: grid; gap: 4px; }
+
+.achievement-card span { line-height: 1.3; }
+
+.emblem { color: #6b7c99; }
+
+.emblem-frame { fill: rgba(58, 72, 99, 0.2); }
+
+.achievement-card.unlocked { border-color: rgba(0, 255, 204, 0.55); }
+
+.achievement-card.unlocked .emblem { color: var(--primary); }
+
+.achievement-card.unlocked .emblem-frame { fill: rgba(0, 255, 204, 0.12); }
+
+@media (max-width: 760px) {
+  .daily-list,
+  .achievement-grid { grid-template-columns: minmax(0, 1fr); }
+
+  .achievement-grid { gap: 8px; }
+
+  .daily-row { grid-template-columns: minmax(0, 1fr) 118px; }
+
+  .daily-row span { justify-content: flex-end; }
+
+  .daily-row small { grid-row: 2; grid-column: 2; text-align: right; }
+
+  .daily-row .record-meter { align-self: center; }
+}

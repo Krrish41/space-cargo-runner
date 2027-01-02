@@ -109,18 +109,13 @@ The Game Over screen is a performance recap:
 
 ### Achievements
 
-- First Haul: collect first cargo.
-- Void Sprinter: reach 500m.
-- Cargo Chain: collect 10 cargo in one run.
-- Cold Nerves: survive 60 seconds.
+17 in six groups, from the first crate to winning a season. The three dots in an emblem say how hard it is. The list is in `lib/achievements.ts` and `RecordsScreen.tsx`.
 
 ### Missions
 
-Missions give visible targets:
+Three a day bring a pilot back: one for a single long flight, one for cargo of the whole day, and one that changes between runs, time and distance. Together they give 95 to 150 credits. All can be reached in a few runs.
 
-- 750m in one run.
-- 12 cargo in one run.
-- 90 seconds in one run.
+The long way has nine steps that are paid once. The first ones are for beginners, and about every second run of a good pilot with an upgraded ship reaches the last ones ([measured](measurements.md#how-far-a-run-goes)).
 
 ### Hangar
 

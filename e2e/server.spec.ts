@@ -122,6 +122,23 @@ test('another player sees a finished run in the live feed', async ({ page, brows
   await other.context().close();
 });
 
+test('missions and achievements come from the server, so another browser shows them too', async ({ page }) => {
+  await openGame(page);
+  await goOnline(page);
+  await flyRun(page);
+  await expect.poll(async () => (await serverPilot(page)).highScore).toBeGreaterThan(0);
+  const here = await state(page, (s) => s.progress);
+  expect([here.today.runs, here.ever.runs]).toEqual([1, 1]);
+  await page.evaluate(() => localStorage.removeItem('scr:progress'));
+  await openGame(page);
+  await goOnline(page);
+  expect(await state(page, (s) => s.progress)).toEqual(here);
+  await page.getByRole('button', { name: 'Records' }).click();
+  await expect(page.locator('.daily-row')).toHaveCount(3);
+  await expect(page.locator('.achievement-card')).toHaveCount(17);
+  await expect(page.locator('.achievement-card', { hasText: 'Frequent Flyer' })).toContainText('1 / 10');
+});
+
 test('another player sees a finished run on the open leaderboard without loading it again', async ({ page, browser }) => {
   await openGame(page);
   await goOnline(page);

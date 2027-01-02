@@ -43,7 +43,9 @@ export function GameOverScreen() {
       )}
       {run.newBest && run.firstPlace && <p className="unlock-callout new-best"><Trophy size={18} /> New personal best</p>}
       {run.unlocked.length > 0 && <p className="unlock-callout"><Medal size={18} /> {run.unlocked.join(', ')} unlocked</p>}
-      {run.bonuses.length > 0 && <p className="unlock-callout"><Medal size={18} /> Mission complete. {run.bonuses.join(', ')}</p>}
+      {run.bonuses.length > 0 && (
+        <div className="unlock-callout"><Medal size={18} /><ul aria-label="Missions complete">{run.bonuses.map((bonus) => <li key={bonus}>{bonus}</li>)}</ul></div>
+      )}
       {!online && !run.practice && runQueue.all().length > 0 && (
         <p className="notice">Saved on this device. It will be sent when the server is reachable.</p>
       )}

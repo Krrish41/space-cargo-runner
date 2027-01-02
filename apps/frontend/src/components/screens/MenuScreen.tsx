@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import { dailyGoals, onDay } from 'shared';
 import { HelpCircle, Medal, Palette, Rocket, Settings, Trophy, Wallet } from 'lucide-react';
 import { TOUCH } from '../../lib/device';
 import { formatDay, formatTimeLeft, pilotName, seasonName, seasonNow } from '../../lib/format';
+import { dayAt, goalLabel, towards } from '../../lib/progress';
 import { storage } from '../../lib/storage';
 import { useStore } from '../../store/useStore';
 import { PilotName } from '../PilotName';
@@ -22,16 +24,21 @@ export function MenuScreen() {
 }
 
 function Missions() {
-  const missions = useStore((state) => state.missions);
+  const progress = useStore((state) => state.progress);
+  const day = dayAt(useClock(60_000));
+  const { today } = onDay(progress, day);
   return (
-    <section className="mission-strip" aria-label="Missions">
-      {missions.map((mission) => (
-        <div key={mission.id} className={`mission-chip ${mission.completed ? 'completed' : ''}`}>
-          <span>{mission.label}</span>
-          <strong>{mission.completed ? 'Done' : `${mission.progress} / ${mission.target}`}</strong>
-          <div className="mission-meter" style={{ transform: `scaleX(${mission.progress / mission.target})` }} />
-        </div>
-      ))}
+    <section className="mission-strip" aria-label="Missions of today">
+      {dailyGoals(day).map((goal) => {
+        const { text, share } = towards(today[goal.field], goal.target);
+        return (
+          <div key={goal.id} className={`mission-chip ${share === 1 ? 'completed' : ''}`}>
+            <span>{goalLabel(goal)}</span>
+            <strong>{share === 1 ? 'Done' : text}</strong>
+            <div className="mission-meter" style={{ transform: `scaleX(${share})` }} />
+          </div>
+        );
+      })}
     </section>
   );
 }

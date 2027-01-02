@@ -3,6 +3,7 @@ import { Request, Response, Router } from 'express';
 import { isAdminConfigured, issueToken, requireAdmin, verifyAdminPassword } from '../lib/adminAuth';
 import { describeWithdrawals } from '../lib/chain';
 import { getGameConfig, updateGameConfig } from '../lib/config';
+import { MOST_MISSION_COINS } from '../lib/missions';
 import { cleanUsername, isUuid, lockPilot, MAX_INT } from '../lib/players';
 import { prisma } from '../lib/prisma';
 import { recountSeason } from '../lib/seasons';
@@ -30,8 +31,8 @@ function inspectSession(s: { distance: number; coinsEarned: number; cargoCollect
   reason?: string;
 } {
   if (s.distance > 200000) return { suspicious: true, reason: 'Distance exceeds plausible maximum' };
-  // 20 credits per cargo is the most a pickup gives, plus the one-time mission bonus.
-  if (s.coinsEarned > s.cargoCollected * 20 + 120) {
+  // 20 credits per cargo is the most a pickup gives, plus the bonuses of missions.
+  if (s.coinsEarned > s.cargoCollected * 20 + MOST_MISSION_COINS) {
     return { suspicious: true, reason: 'More coins than the cargo collected can give' };
   }
   return { suspicious: false };

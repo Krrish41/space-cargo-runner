@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { MISSIONS, pilotRank, RULES_VERSION } from 'shared';
+import { afterRun, dailyGoals, dayOf, LONG_WAY, noProgress, pilotRank, RULES_VERSION } from 'shared';
 import { installBrowser, loadApp } from './setup';
 
 let items: Map<string, string>;
@@ -42,7 +42,7 @@ describe('a run', () => {
   });
 
   test('pays a mission bonus only the first time, also after a reload', async () => {
-    const bonus = MISSIONS.find((mission) => mission.id === 'mission-cargo')!.bonusCoins;
+    const bonus = LONG_WAY.find((step) => step.id === 'mission-cargo')!.coins;
     const first = await loadApp();
     first.play({ cargoCollected: 12 });
     expect(first.useStore.getState().user.coins).toBe(bonus);
@@ -53,26 +53,61 @@ describe('a run', () => {
     expect(second.useStore.getState().lastRun?.bonuses).toEqual([]);
   });
 
-  test('leaves its best progress on the missions, also after a reload', async () => {
-    const progress = async () => (await loadApp()).useStore.getState().missions.map((mission) => mission.progress);
+  test('adds to the progress, also after a reload, and a new day begins without one', async () => {
+    const progress = async () => (await loadApp()).useStore.getState().progress;
     (await loadApp()).play({ distance: 300, cargoCollected: 4, timeSurvived: 35 });
-    expect(await progress()).toEqual([300, 4, 35]);
-    // A mission counts one run, so a second one does not add to the first.
     (await loadApp()).play({ distance: 200, cargoCollected: 5, timeSurvived: 20 });
-    expect(await progress()).toEqual([300, 5, 35]);
-    for (const damaged of ['many', '-3', '99999', 'Infinity']) {
-      items.set('missionBest:mission-cargo', damaged);
-      expect((await progress())[1]).toBe(0);
+    const both = { runs: 2, distance: 500, cargo: 9, seconds: 55, bestDistance: 300, bestCargo: 5, bestSeconds: 35 };
+    expect(await progress()).toEqual({ day: dayOf(Date.now()), today: both, ever: both });
+
+    vi.useFakeTimers({ now: Date.now() + 86_400_000, toFake: ['Date'] });
+    (await loadApp()).play({ distance: 50 });
+    expect(await progress()).toMatchObject({ day: dayOf(Date.now()), today: { runs: 1, distance: 50, cargo: 0 }, ever: { runs: 3, distance: 550 } });
+    vi.useRealTimers();
+
+    for (const damaged of ['{"day":1}', '{"day":1,"today":{},"ever":{}}', '[]', '7', '{broken']) {
+      items.set('scr:progress', damaged);
+      expect(await progress()).toEqual(noProgress(dayOf(Date.now())));
     }
+  });
+
+  test('pays the missions of the day once, whether in one run or added up', async () => {
+    const goals = dailyGoals(dayOf(Date.now()));
+    const { useStore, play } = await loadApp();
+    // Everything of the long way first, so that only the missions of the day are left.
+    useStore.getState().applyProfile({ id: 'a', username: 'Ace', coins: 0, xp: 0, highScore: 0 }, undefined, {
+      ...noProgress(0), ever: { runs: 500, distance: 1e6, cargo: 1e6, seconds: 1e6, bestDistance: 1e6, bestCargo: 1e6, bestSeconds: 1e6 },
+    });
+    for (let i = 0; i < 6; i += 1) play({ distance: 4000, cargoCollected: 30, timeSurvived: 60 });
+    expect(useStore.getState().user.coins).toBe(goals.reduce((sum, { coins }) => sum + coins, 0));
+  });
+
+  test('keeps what an older version had noted in this browser', async () => {
+    for (const key of ['achievement:survivor', 'mission:mission-distance', 'skin:gold']) items.set(key, 'true');
+    const { useStore, play } = await loadApp();
+    const { progress, shipSkins } = useStore.getState();
+    expect(progress.ever).toMatchObject({ bestDistance: 750, bestCargo: 10, bestSeconds: 60 });
+    expect(shipSkins.filter(({ unlocked }) => unlocked).map(({ id }) => id)).toEqual(['standard', 'magenta', 'gold']);
+    play({ distance: 800, cargoCollected: 11, timeSurvived: 30 });
+    expect(useStore.getState().lastRun).toMatchObject({ bonuses: [], unlocked: [] });
+  });
+
+  test('that the server does not have yet is added to what the server knows', async () => {
+    const { useStore, play } = await loadApp();
+    const today = dayOf(Date.now());
+    play({ distance: 300, cargoCollected: 2, timeSurvived: 20 });
+    const saved = afterRun(noProgress(today), { distance: 1000, cargoCollected: 1, timeSurvived: 10 }, today);
+    useStore.getState().applyProfile({ id: 'a', username: 'Ace', coins: 0, xp: 0, highScore: 0 }, undefined, saved);
+    expect(useStore.getState().progress.today).toMatchObject({ runs: 2, distance: 1300, cargo: 3, bestDistance: 1000 });
   });
 
   test('that does not count gives nothing and keeps the missions open', async () => {
     const { useStore, runQueue, play } = await loadApp();
     play({ distance: 900, coins: 200, cargoCollected: 12 }, false);
-    const { user, lastRun, missions } = useStore.getState();
+    const { user, lastRun, progress } = useStore.getState();
     expect(user).toMatchObject({ coins: 0, xp: 0, highScore: 0 });
-    expect(lastRun).toMatchObject({ practice: true, bonuses: [] });
-    expect(missions.every((mission) => !mission.completed)).toBe(true);
+    expect(lastRun).toMatchObject({ practice: true, bonuses: [], unlocked: [] });
+    expect(progress.ever.runs).toBe(0);
     expect(runQueue.all()).toEqual([]);
   });
 

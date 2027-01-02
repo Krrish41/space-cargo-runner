@@ -6,11 +6,14 @@ import type { Server } from 'socket.io';
 import { asPilot, findPilotByKey, keyHashOf } from '../lib/auth';
 import { finishFirst, openForOtherWallet } from '../lib/claims';
 import { getGameConfig } from '../lib/config';
+import { afterRun, completed, dayOf } from '../lib/missions';
+import type { Progress } from '../lib/missions';
 import { cleanUsername, isUuid, lockPilot, publicIdOf, toOwnProfile } from '../lib/players';
 import type { UserWithShip } from '../lib/players';
 import { prisma } from '../lib/prisma';
 import { addressOf, countInDatabase } from '../lib/rateLimit';
-import { airtimeLeft, flyAgain, MISSION_BONUSES, readRun, scoreOf, xpOf } from '../lib/runs';
+import { honoursOf, progressOf } from '../lib/progress';
+import { airtimeLeft, flyAgain, readRun, scoreOf, xpOf } from '../lib/runs';
 import { enterRuns, seasonOf } from '../lib/seasons';
 import { RULES_VERSION } from '../lib/sim';
 import { provesWalletOwnership } from '../lib/walletLink';
@@ -27,6 +30,9 @@ const isPrismaError = (error: unknown, code: string): boolean =>
 
 // Neon sleeps too, and its first answer can take a few seconds.
 const PATIENT = { maxWait: 10_000, timeout: 15_000 };
+
+/** The pilot, what they have done so far, and the time here, because the missions of a day begin at midnight in UTC. */
+const withProgress = (pilot: UserWithShip, progress: Progress) => ({ user: toOwnProfile(pilot), progress, now: Date.now() });
 
 /** Makes a new guest who is signed in with this key. */
 async function createGuest(hash: string): Promise<UserWithShip> {
@@ -94,7 +100,8 @@ export function playersRouter(io: Server): Router {
       return;
     }
     const welcome = async (pilot: UserWithShip, more = {}) => {
-      res.json({ success: true, user: toOwnProfile(pilot), ...more, ...(await issueTickets(pilot.id, req.body.tickets)) });
+      const [progress, tickets] = await Promise.all([progressOf(prisma, pilot.id, new Date()), issueTickets(pilot.id, req.body.tickets)]);
+      res.json({ success: true, ...withProgress(pilot, progress), ...more, ...tickets });
     };
     try {
       const known = await findPilotByKey(hash);
@@ -138,7 +145,7 @@ export function playersRouter(io: Server): Router {
     });
     if (owner) {
       await prisma.pilotKey.update({ where: { hash: keyHashOf(req)! }, data: { userId: owner.id } });
-      res.json({ success: true, user: toOwnProfile(owner) });
+      res.json({ success: true, ...withProgress(owner, await progressOf(prisma, owner.id, new Date())) });
       return;
     }
     const unfinished = await openForOtherWallet(pilot.id, address);
@@ -200,12 +207,13 @@ export function playersRouter(io: Server): Router {
     }
 
     const score = scoreOf(run);
-    const missions: string[] = [];
     let coins = run.coins;
     let xp = xpOf(score);
     let at = new Date();
+    let missions: string[] = [];
+    let progress: Progress;
     const updated = await prisma.$transaction(async (tx) => {
-      // One run at a time per pilot, so air time and mission bonuses cannot be used twice.
+      // One run at a time per pilot, so air time cannot be used and a mission cannot be paid twice.
       await lockPilot(tx, pilot.id);
       if (await tx.gameSession.findUnique({ where: { id: flown.runId }, select: { id: true } })) return 'duplicate';
       const current = await tx.user.findUniqueOrThrow({ where: { id: pilot.id } });
@@ -213,13 +221,12 @@ export function playersRouter(io: Server): Router {
       const airtime = airtimeLeft(current, at.getTime());
       if (airtime < flown.seconds) return 'early';
 
-      const { _max: best } = await tx.gameSession.aggregate({ where: { userId: pilot.id }, _max: { distance: true, cargoCollected: true } });
-      for (const mission of MISSION_BONUSES) {
-        if (run[mission.field] < mission.target || (best[mission.field] ?? 0) >= mission.target) continue;
-        coins += mission.coins;
-        xp += mission.xp;
-        missions.push(mission.id);
-      }
+      const before = await progressOf(tx, pilot.id, at);
+      progress = afterRun(before, run, dayOf(at.getTime()));
+      const done = completed(before, progress);
+      missions = done.map(({ id }) => id);
+      coins = done.reduce((sum, mission) => sum + mission.coins, run.coins);
+      xp = done.reduce((sum, mission) => sum + mission.xp, xpOf(score));
       await tx.gameSession.create({
         data: {
           id: flown.runId, userId: pilot.id, distance: run.distance, score, cargoCollected: run.cargoCollected,
@@ -259,7 +266,12 @@ export function playersRouter(io: Server): Router {
       paint: updated.paint,
       at: at.toISOString(),
     });
-    res.json({ success: true, score, missions, user: toOwnProfile(updated) });
+    res.json({ success: true, score, missions, ...withProgress(updated, progress!) });
+  }));
+
+  // What only the achievements need. Everything else about the pilot came with the sign-in.
+  router.get('/records', asPilot('Could not load the records', async (_req, res, pilot) => {
+    res.json({ success: true, ...(await honoursOf(prisma, pilot.id, new Date())) });
   }));
 
   router.post('/user/rename', asPilot('Failed to rename', async (req, res, pilot) => {

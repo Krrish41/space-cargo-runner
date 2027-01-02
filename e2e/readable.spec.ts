@@ -149,6 +149,10 @@ for (const [device, width, height] of [['a computer', 1280, 800], ['a small lapt
     await look(page, info, 'game over');
     await page.evaluate(() => window.__scr.store.setState(({ lastRun }) => ({ lastRun: { ...lastRun!, newBest: true, firstPlace: true } })));
     await look(page, info, 'game over with a record');
+    await page.evaluate(() => window.__scr.store.setState(({ lastRun }) => ({ lastRun: {
+      ...lastRun!, unlocked: ['Void Sprinter', 'Aureate Hauler skin'], bonuses: ['180s in flight today: +45 credits', '3,000m in one run: +40 credits', '120 cargo in one run: +300 credits'],
+    } })));
+    await look(page, info, 'game over with missions');
   });
 
   test('without the server everything is readable', async ({ page }, info) => {

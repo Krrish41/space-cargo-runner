@@ -70,7 +70,7 @@ The Game Over screen reports:
 - Credits.
 - Newly unlocked achievements, skins, and mission rewards.
 
-Credits, XP, best score, and upgrades are kept by the server. Settings, achievements, skins, and missions are kept in the browser.
+Credits, XP, best score, upgrades, paints, missions, and achievements are kept by the server. Settings and the chosen skin are kept in the browser.
 
 ## Leaderboard
 
@@ -89,13 +89,17 @@ The Ship Upgrades screen currently supports:
 
 ### Records
 
-The Records screen includes achievements and mission progress:
+The Records screen shows:
 
-- First cargo secured.
-- 500m run.
-- 10 cargo in one run.
-- 60 second survival.
-- Mission targets for distance, cargo, and survival time. Each counts within one run, the best one so far is shown, and the reward is paid once.
+- **Missions of today:** three each day, the same for every pilot, for up to 150 credits together. New ones come at midnight UTC. "In one run" means the best single run of the day, "today" adds up all runs of the day. The start page shows them too.
+- **The long way:** distance, cargo and time in one run, with three steps each. Each step is paid once.
+- **Achievements:** 17 in six groups, for first flights, distance, cargo, endurance, seasons, and the hangar and wallet. A locked one shows how far you are.
+
+| The long way | First step | Second step | Third step |
+| :--- | :--- | :--- | :--- |
+| Distance | 750m: 75 XP | 5,000m: 150 credits | 15,000m: 300 credits |
+| Cargo | 12: 120 credits | 40: 150 credits | 120: 300 credits |
+| Time | 45s: 75 XP | 90s: Void Ace skin | 200s: 300 credits |
 
 ### Hangar
 

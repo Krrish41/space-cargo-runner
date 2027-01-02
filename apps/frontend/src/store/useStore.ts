@@ -1,7 +1,9 @@
 import { create } from 'zustand';
-import { computeScore, computeXp, DEFAULT_GAME_CONFIG, MISSIONS, missionProgress } from 'shared';
-import type { FeedItem, GameConfig, LeaderboardEntry, LeaderboardPeriod, MissionId, PilotProfile, PowerUpKind, RunTotals, Season } from 'shared';
+import { afterRun, completed, computeScore, computeXp, DEFAULT_GAME_CONFIG } from 'shared';
+import type { FeedItem, GameConfig, LeaderboardEntry, LeaderboardPeriod, PilotProfile, PowerUpKind, Progress, RunTotals, Season, Tally } from 'shared';
+import { newlyFlown } from '../lib/achievements';
 import { withRun } from '../lib/board';
+import { dayAt, goalLabel, goalReward, savedProgress, saveProgress, withNoted } from '../lib/progress';
 import { runQueue } from '../lib/runQueue';
 import type { FlightRecord } from '../lib/runQueue';
 import { savedBoards } from '../lib/savedBoards';
@@ -42,23 +44,6 @@ export interface RunSummary extends RunTotals {
   bonuses: string[];
 }
 
-interface Achievement {
-  id: string;
-  name: string;
-  description: string;
-  unlocked: boolean;
-}
-
-interface Mission {
-  id: MissionId;
-  label: string;
-  target: number;
-  reward: string;
-  /** The best single run so far. Runs do not add up. */
-  progress: number;
-  completed: boolean;
-}
-
 interface ShipSkin {
   id: string;
   name: string;
@@ -85,20 +70,16 @@ function readCachedProfile(): CachedProfile | null {
   return typeof username === 'string' && numbers.every(Number.isFinite) ? saved : null;
 }
 const cached = readCachedProfile();
+const firstProgress = savedProgress();
 
-const ACHIEVEMENTS: { id: string; name: string; description: string; reached: (run: RunTotals) => boolean }[] = [
-  { id: 'first-haul', name: 'First Haul', description: 'Secure your first cargo crate.', reached: (run) => run.cargoCollected >= 1 },
-  { id: 'five-hundred', name: 'Void Sprinter', description: 'Travel 500 meters in a run.', reached: (run) => run.distance >= 500 },
-  { id: 'cargo-chain', name: 'Cargo Chain', description: 'Collect 10 cargo items in one run.', reached: (run) => run.cargoCollected >= 10 },
-  { id: 'survivor', name: 'Cold Nerves', description: 'Survive for 60 seconds.', reached: (run) => run.timeSurvived >= 60 },
+const SKINS: { id: string; name: string; color: string; unlock: string; field: keyof Tally; target: number }[] = [
+  { id: 'standard', name: 'Standard Courier', color: '#00ffcc', unlock: 'Unlocked', field: 'runs', target: 0 },
+  { id: 'magenta', name: 'Pulse Runner', color: '#ff00ff', unlock: '500m in one run', field: 'bestDistance', target: 500 },
+  { id: 'gold', name: 'Aureate Hauler', color: '#ffd166', unlock: '10 cargo in one run', field: 'bestCargo', target: 10 },
+  { id: 'ace', name: 'Void Ace', color: '#ff4444', unlock: '90s in one run', field: 'bestSeconds', target: 90 },
 ];
-
-const SKINS: { id: string; name: string; color: string; unlock: string; reached: (run: RunTotals) => boolean }[] = [
-  { id: 'standard', name: 'Standard Courier', color: '#00ffcc', unlock: 'Unlocked', reached: () => true },
-  { id: 'magenta', name: 'Pulse Runner', color: '#ff00ff', unlock: '500m in one run', reached: (run) => run.distance >= 500 },
-  { id: 'gold', name: 'Aureate Hauler', color: '#ffd166', unlock: '10 cargo in one run', reached: (run) => run.cargoCollected >= 10 },
-  { id: 'ace', name: 'Void Ace', color: '#ff4444', unlock: '90s in one run', reached: (run) => run.timeSurvived >= 90 },
-];
+const skinsFor = ({ ever }: Progress): ShipSkin[] =>
+  SKINS.map(({ field, target, ...skin }) => ({ ...skin, unlocked: ever[field] >= target }));
 
 export interface GameState {
   user: PilotProfile;
@@ -137,8 +118,8 @@ export interface GameState {
   selectedSkinId: string;
   /** The paint that the hangar shows on the ship before it is bought. */
   paintPreview: string | null;
-  achievements: Achievement[];
-  missions: Mission[];
+  /** For the missions, the achievements and the skins. */
+  progress: Progress;
   shipSkins: ShipSkin[];
 
   setGameState: (state: GameScreen) => void;
@@ -147,7 +128,7 @@ export interface GameState {
   showStatus: (status: RunStatus) => void;
   finishRun: (run: FinishedRun) => void;
 
-  applyProfile: (user: PilotProfile, levels?: { shieldLevel: number; fuelLevel: number }) => void;
+  applyProfile: (user: PilotProfile, levels?: { shieldLevel: number; fuelLevel: number }, progress?: Progress) => void;
   /** The balance on the server. Runs that are not sent yet come on top. */
   setCredits: (onServer: number) => void;
   /** A run that somebody has just finished: for the live feed and the open leaderboard. */
@@ -189,18 +170,8 @@ export const useStore = create<GameState>((set, get) => ({
   musicEnabled: storage.get('musicEnabled') !== 'false',
   selectedSkinId: storage.get('selectedSkinId') || 'standard',
   paintPreview: null,
-  achievements: ACHIEVEMENTS.map(({ id, name, description }) => ({
-    id, name, description, unlocked: storage.get(`achievement:${id}`) === 'true',
-  })),
-  missions: MISSIONS.map(({ id, label, target, reward }) => {
-    const completed = storage.get(`mission:${id}`) === 'true';
-    const best = Number(storage.get(`missionBest:${id}`));
-    // A damaged number counts as none.
-    return { id, label, target, reward, completed, progress: completed ? target : best > 0 && best < target ? best : 0 };
-  }),
-  shipSkins: SKINS.map(({ id, name, color, unlock }) => ({
-    id, name, color, unlock, unlocked: id === 'standard' || storage.get(`skin:${id}`) === 'true',
-  })),
+  progress: firstProgress,
+  shipSkins: skinsFor(firstProgress),
 
   setGameState: (gameState) => set({ gameState }),
 
@@ -238,39 +209,17 @@ export const useStore = create<GameState>((set, get) => ({
   finishRun: ({ totals: run, failure, record, counts }) => {
     const state = get();
     const score = computeScore(run);
-    const unlocked: string[] = [];
-
-    const achievements = state.achievements.map((achievement) => {
-      if (achievement.unlocked || !ACHIEVEMENTS.find((rule) => rule.id === achievement.id)?.reached(run)) return achievement;
-      storage.set(`achievement:${achievement.id}`, 'true');
-      unlocked.push(achievement.name);
-      return { ...achievement, unlocked: true };
-    });
-
-    const shipSkins = state.shipSkins.map((skin) => {
-      if (skin.unlocked || !SKINS.find((rule) => rule.id === skin.id)?.reached(run)) return skin;
-      storage.set(`skin:${skin.id}`, 'true');
-      unlocked.push(`${skin.name} skin`);
-      return { ...skin, unlocked: true };
-    });
-
-    let bonusCoins = 0;
-    let bonusXp = 0;
-    const bonuses: string[] = [];
-    const missions = state.missions.map((mission) => {
-      if (mission.completed || !counts) return mission;
-      const progress = Math.max(mission.progress, missionProgress(mission.id, run));
-      if (progress < mission.target) {
-        storage.set(`missionBest:${mission.id}`, String(progress));
-        return { ...mission, progress };
-      }
-      const rule = MISSIONS.find((item) => item.id === mission.id);
-      storage.set(`mission:${mission.id}`, 'true');
-      bonusCoins += rule?.bonusCoins ?? 0;
-      bonusXp += rule?.bonusXp ?? 0;
-      bonuses.push(`${mission.label}: ${mission.reward}`);
-      return { ...mission, progress: mission.target, completed: true };
-    });
+    // A practice run gives nothing, so it reaches nothing either.
+    const progress = counts ? afterRun(state.progress, run, dayAt(Date.now())) : state.progress;
+    const missions = completed(state.progress, progress);
+    const shipSkins = skinsFor(progress);
+    const unlocked = [
+      ...newlyFlown(state.progress.ever, progress.ever),
+      ...shipSkins.filter(({ unlocked: now }, i) => now && !state.shipSkins[i].unlocked).map(({ name }) => `${name} skin`),
+    ];
+    const bonusCoins = missions.reduce((sum, { coins }) => sum + coins, 0);
+    const bonusXp = missions.reduce((sum, { xp }) => sum + xp, 0);
+    const bonuses = missions.map((mission) => `${goalLabel(mission)}: ${goalReward(mission)}`);
 
     // Kept on this device until the server confirms it, so a sleeping server loses nothing.
     let { user } = state;
@@ -284,6 +233,7 @@ export const useStore = create<GameState>((set, get) => ({
         highScore: Math.max(user.highScore, score),
       };
       storage.setJson(PROFILE_KEY, { user, shieldLevel: state.shieldLevel, fuelLevel: state.fuelLevel } satisfies CachedProfile);
+      saveProgress(progress);
     }
 
     set({
@@ -292,9 +242,8 @@ export const useStore = create<GameState>((set, get) => ({
       distance: run.distance,
       timeSurvived: run.timeSurvived,
       activePowerUp: null,
-      achievements,
+      progress,
       shipSkins,
-      missions,
       user,
       lastRun: {
         ...run,
@@ -317,8 +266,10 @@ export const useStore = create<GameState>((set, get) => ({
     set({ user });
   },
 
-  applyProfile: (serverUser, levels) => {
+  applyProfile: (serverUser, levels, saved) => {
     const state = get();
+    const progress = saved ? runQueue.all().reduce((sum, run) => afterRun(sum, run, dayAt(Date.now())), withNoted(saved)) : state.progress;
+    saveProgress(progress);
     const user = { ...serverUser };
     for (const run of runQueue.all()) {
       user.coins += run.coins + run.bonusCoins;
@@ -331,6 +282,8 @@ export const useStore = create<GameState>((set, get) => ({
     const inRun = state.gameState === 'PLAYING' || state.gameState === 'PAUSED';
     set({
       user,
+      progress,
+      shipSkins: skinsFor(progress),
       shieldLevel,
       fuelLevel,
       // During a run the bars stay as they are; startRun picks up the new levels.

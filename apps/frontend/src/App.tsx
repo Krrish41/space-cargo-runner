@@ -6,11 +6,9 @@ import { Hud, QuickControls } from './components/Hud';
 import { PlayerPanel } from './components/PlayerPanel';
 import { GameOverScreen } from './components/screens/GameOverScreen';
 import { GuideScreen } from './components/screens/GuideScreen';
-import { HangarScreen } from './components/screens/HangarScreen';
 import { LeaderboardScreen } from './components/screens/LeaderboardScreen';
 import { Dashboard, MenuScreen } from './components/screens/MenuScreen';
 import { PauseScreen } from './components/screens/PauseScreen';
-import { RecordsScreen } from './components/screens/RecordsScreen';
 import { ShopScreen } from './components/screens/ShopScreen';
 import { WithdrawScreen } from './components/screens/WithdrawScreen';
 import { Dock } from './dock/Dock';
@@ -21,6 +19,8 @@ import { useWallet, walletOfLastVisit } from './wallet/walletStore';
 import './styles/console.css';
 import './styles/menu.css';
 
+const HangarScreen = lazy(() => import('./components/screens/HangarScreen').then((module) => ({ default: module.HangarScreen })));
+const RecordsScreen = lazy(() => import('./components/screens/RecordsScreen').then((module) => ({ default: module.RecordsScreen })));
 const PhaserGame = lazy(() => import('./game/PhaserGame'));
 const WalletLayer = lazy(() => walletOfLastVisit().then(() => import('./wallet/WalletLayer')));
 
@@ -78,7 +78,11 @@ export default function App() {
         <Hud visible={inRun} />
         {inRun && <QuickControls />}
         <PlayerPanel onRename={() => setRenaming(true)} />
-        <main className="center-stage">{Screen && <Screen />}</main>
+        <main className="center-stage">
+          <ErrorBoundary key={gameState} message="This page could not be loaded. Check your connection and reload.">
+            <Suspense fallback={null}>{Screen && <Screen />}</Suspense>
+          </ErrorBoundary>
+        </main>
         {gameState === 'MENU' && <Dashboard />}
       </div>
 
