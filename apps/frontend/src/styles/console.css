@@ -2318,12 +2318,18 @@ button.unlock-callout:hover {
     font-size: var(--text-s);
   }
 
-  .withdraw-panel { max-width: 640px; }
+  .withdraw-panel { max-width: 680px; }
 
   .withdraw-box {
     grid-template-columns: 130px minmax(0, 1fr);
-    gap: 8px 16px;
-    padding: 10px 15px;
+    gap: 8px 12px;
+    padding: 10px;
+  }
+
+  /* The whole address fits into one line, also in the wider letters of iPhones and Android. */
+  .token-address code {
+    font-size: 17px;
+    letter-spacing: -0.4px;
   }
 
   .withdraw-places {
@@ -2331,7 +2337,7 @@ button.unlock-callout:hover {
     grid-template-columns: minmax(0, 1fr);
     align-content: center;
     gap: 30px;
-    padding: 0 16px 0 0;
+    padding: 0 12px 0 0;
     border-right: 1px solid rgba(255, 209, 102, 0.3);
     border-bottom: 0;
   }

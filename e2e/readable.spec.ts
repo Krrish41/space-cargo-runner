@@ -85,6 +85,8 @@ function findProblems(): string[] {
 
 /** Measures the page as it is now and saves its picture. The test goes on, so that one run shows everything. */
 async function look(page: Page, info: TestInfo, what: string) {
+  // Consolas, the first choice on Windows, is narrower than what phones and Linux use for an address.
+  await page.addStyleTag({ content: ":root { --mono: 'Courier New', monospace; }" });
   await page.waitForTimeout(1000); // until things have faded in
   await page.screenshot({ path: info.outputPath(`${what.replaceAll(' ', '-')}.png`) });
   expect.soft(await page.evaluate(findProblems), what).toEqual([]);
